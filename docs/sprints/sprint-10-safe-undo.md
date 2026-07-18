@@ -1,0 +1,110 @@
+# Sprint 10 — Successful Undo and History Restoration
+
+## DeepSeek instruction
+
+Implement the complete successful undo system for eligible update, create and local-delete logs. Read `shared-execution-rules.md`. Do not implement force undo.
+
+## Objective
+
+Restore supported local changes only when the record has not changed since Oubio acted, then show a structured restoration receipt and update History.
+
+## Canonical specification sections
+
+Sections 9.3 UndoReceipt, 14, 15.6, 16.2 undo/action surface, 18 and relevant secondary demos.
+
+## Dependencies
+
+Accepted Sprints 08 and 09. Delete restoration UI can be completed after Sprint 12 but its domain contract belongs here.
+
+## Undo selection
+
+- [ ] `S10-001` `undo_action` uses validated actionLogId.
+- [ ] `S10-002` `undo_last` selects newest log matching requested entity/action type, EXECUTED and undoAvailable true.
+- [ ] `S10-003` `Undo the last invoice update` filters Invoice + UPDATE; never selects newer CREATE/DELETE.
+- [ ] `S10-004` REVERTED, REVERT_BLOCKED, FAILED and unavailable actions are ineligible.
+
+## Update undo transaction
+
+1. Load/validate ActionLog and typed before snapshot.
+2. Require EXECUTED and undoAvailable.
+3. Load current record.
+4. Compare current version to versionAtExecution.
+5. If equal, restore only approved mutable fields with conditional expected-version update.
+6. Set version to current + 1.
+7. Mark original log REVERTED and set revertedAt in same transaction.
+
+- [ ] Never spread a stored Prisma object into update data.
+- [ ] Invoice restore fields only: accountId, amountCents, status, issuedAt, dueAt, description.
+- [ ] Do not restore id/createdAt/updatedAt/prior version through update data.
+
+## Create undo
+
+- [ ] Delete created record only if it exists and current version equals versionAtExecution.
+- [ ] Mark original CREATE log REVERTED atomically.
+- [ ] If edited after creation, do not delete; conflict UI is Sprint 11.
+- [ ] Account relation constraints and dependent records are handled safely.
+
+## Local delete restoration domain rule
+
+Eligible only when:
+
+- no current record with same ID;
+- no current invoice with same invoice number;
+- required Account still exists;
+- ActionLog remains EXECUTED/eligible.
+
+On success restore original ID/number, approved business fields and version = deleted snapshot version + 1. Do not claim external production side effects are undoable.
+
+## Undo API and Canvas
+
+- [ ] `POST /api/oubio/undo/[actionLogId]` validates ID/current eligibility and refetches current entity.
+- [ ] Return validated UndoReceipt.
+- [ ] Show restored entity, fields from → restoredTo, original actionLogId reference, restored version/time.
+- [ ] State clearly original action is reverted and cannot be undone again.
+- [ ] Invalidate entity/list/dashboard/account aggregates/History.
+- [ ] Update History item to Undone/REVERTED and remove active Undo.
+- [ ] Receipt reconstruction from History reflects REVERTED state accurately.
+
+## Error/edge states
+
+- Already undone → structured informational state, no write.
+- Missing ActionLog or current record → safe recovery.
+- Malformed snapshot → Error, no write.
+- Account relation missing during restore → block.
+- Concurrent change during transaction → no write; Manual Review path.
+- Database failure → rollback record and log status together.
+
+## Tests
+
+- Eligible update undo exact restored field/version and log lifecycle.
+- Eligible create undo.
+- Duplicate undo does nothing.
+- `undo_last` filters exact action/entity.
+- Snapshot restrictions.
+- Transaction rollback.
+- History/Canvas/cache refresh.
+- Delete restoration eligibility domain tests; final e2e after Sprint 12.
+
+## Explicit non-goals
+
+- No force undo.
+- No arbitrary external-side-effect reversal claim.
+- No retry of REVERT_BLOCKED action.
+
+## Exit gate
+
+- [ ] Eligible update/create undo works atomically and increments version correctly.
+- [ ] Duplicate/ineligible undo never mutates.
+- [ ] UndoReceipt and History accurately reflect lifecycle.
+- [ ] Codex audits every restore field and transaction boundary.
+
+## Codex acceptance record
+
+```text
+Status: NOT REVIEWED
+Eligible undo evidence:
+Snapshot/transaction review:
+Defects fixed:
+Commands/results:
+Reviewer/date:
+```
