@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --page-bg-start: #f8b47a;
+  --page-bg-middle: #eef2f7;
+  --page-bg-end: #72b7ee;
+
+  --app-bg: #f6f8fb;
+  --surface: #ffffff;
+  --surface-subtle: #f9fafc;
+  --surface-selected: #edf4ff;
+
+  --text-primary: #111827;
+  --text-secondary: #5f6b7a;
+  --text-tertiary: #8d98a7;
+
+  --border: #e4e9f0;
+  --border-strong: #d4dbe5;
+
+  --accent: #12282d;
+  --accent-hover: #1b3b42;
+  --accent-soft: #e9f0f1;
+
+  --blue: #3d8bfd;
+  --blue-soft: #e9f2ff;
+  --green: #1fa76f;
+  --green-soft: #e8f8f1;
+  --orange: #f58a32;
+  --orange-soft: #fff1e5;
+  --red: #d9485f;
+  --red-soft: #fdecef;
+  --violet: #7c5cff;
+  --violet-soft: #f0edff;
+  --yellow: #d89d20;
+  --yellow-soft: #fff7de;
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+
+  --shadow-shell: 0 28px 70px rgba(36, 57, 76, 0.18);
+  --shadow-popover: 0 18px 45px rgba(34, 48, 65, 0.16);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Geist", "Inter", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

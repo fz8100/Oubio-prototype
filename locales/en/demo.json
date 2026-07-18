@@ -1,0 +1,7 @@
+{
+  "demoDataIndicator": "Demo data",
+  "sandboxNotice": "Changes affect a shared sandbox environment.",
+  "resetSuccess": "Demo data has been reset successfully.",
+  "verifySuccess": "All verification checks passed.",
+  "verifyFailure": "Verification failed: {{reason}}"
+}

@@ -1,0 +1,13 @@
+{
+  "validationError": "The provided information could not be validated. Please review and try again.",
+  "notFound": "The requested record was not found.",
+  "ambiguous": "The request is ambiguous. Please provide more detail.",
+  "conflict": "The record changed before the action could complete. Please review and try again.",
+  "expired": "This confirmation has expired. Please submit the request again.",
+  "alreadyUsed": "This confirmation has already been used.",
+  "unsupported": "Oubio cannot process this request with the current capabilities.",
+  "plannerInvalid": "The request could not be understood. Try rephrasing.",
+  "internalError": "An unexpected error occurred. Please try again.",
+  "recovery": "Recovery action",
+  "retry": "Retry"
+}

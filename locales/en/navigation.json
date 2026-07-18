@@ -1,0 +1,10 @@
+{
+  "overview": "Overview",
+  "accounts": "Accounts",
+  "invoices": "Invoices",
+  "workspace": "Oubio Workspace",
+  "settings": "Settings",
+  "openCrm": "Open CRM",
+  "history": "History",
+  "sidebarTooltip": "Navigate to {{page}}"
+}

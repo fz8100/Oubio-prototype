@@ -1,0 +1,22 @@
+import type { Metadata } from "next";
+import { t } from "@/locales";
+import { getEnv } from "@/lib/env";
+import { Providers } from "./providers";
+import "./globals.css";
+
+getEnv();
+
+export const metadata: Metadata = {
+  title: t("common.metaTitle"),
+  description: t("common.metaDescription"),
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body className="min-h-screen bg-gradient-to-b from-page-start via-page-middle to-page-end text-text-primary">
+        <Providers>{children}</Providers>
+      </body>
+    </html>
+  );
+}

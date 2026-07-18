@@ -1,5 +1,6 @@
 # Oubio development instructions
 
+- Communicate exclusively in English. All plans, progress updates, questions, explanations, reviews, summaries and final reports must be English. All code comments, documentation, test descriptions, errors, logs, commit messages and default user-visible copy must also be English. If any model or tool emits Chinese or another language, translate/rewrite it before presenting or saving it. Use another language only when the user explicitly requests it for a specific task or localization value.
 - Before planning, generating, reviewing, or editing implementation code, invoke `$strict-code-generation` and read its complete standards reference. If the active CLI cannot invoke Codex skills, read `C:\Users\faiza\.codex\skills\strict-code-generation\SKILL.md` and `C:\Users\faiza\.codex\skills\strict-code-generation\references\standards.md` directly and apply them identically.
 - Use `oubio-sprint-development-plan.md` as the sprint index. Before implementation, read `docs/sprints/shared-execution-rules.md` and exactly one active sprint file.
 - Do not ask an implementation model to read the entire canonical specification for every sprint. Read only the specification sections named by the active sprint when clarification is necessary.

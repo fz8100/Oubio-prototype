@@ -1,0 +1,70 @@
+import "server-only";
+
+import { z } from "zod";
+
+const booleanStringSchema = z
+  .enum(["true", "false", "1", "0"])
+  .transform((value) => value === "true" || value === "1");
+
+const optionalNonEmptyString = z.preprocess(
+  (value) => (value === "" ? undefined : value),
+  z.string().min(1).optional(),
+);
+
+const envSchema = z
+  .object({
+    DATABASE_URL: z.string().min(1).default("file:./dev.db"),
+    DEMO_MODE: booleanStringSchema.default("true"),
+    FOUNDER_SANDBOX: booleanStringSchema.default("false"),
+    DEMO_NOW: z.string().datetime({ offset: true }).default("2026-07-18T12:00:00.000Z"),
+    PLANNER_PROVIDER: optionalNonEmptyString,
+    PLANNER_MODEL: optionalNonEmptyString,
+    PLANNER_API_KEY: optionalNonEmptyString,
+    DEMO_RESET_TOKEN: optionalNonEmptyString,
+  })
+  .refine(
+    (data) => {
+      if (data.FOUNDER_SANDBOX && !data.DEMO_RESET_TOKEN) {
+        return false;
+      }
+      return true;
+    },
+    {
+      message: "DEMO_RESET_TOKEN is required when FOUNDER_SANDBOX is enabled",
+    },
+  );
+
+export type Env = z.infer<typeof envSchema>;
+
+export function parseEnv(
+  source: Readonly<Record<string, string | undefined>> = process.env,
+): Env {
+  const result = envSchema.safeParse(source);
+
+  if (!result.success) {
+    const messages = result.error.issues.map(
+      (issue) => `  ${issue.path.join(".")}: ${issue.message}`,
+    );
+    throw new Error(`Invalid environment configuration:\n${messages.join("\n")}`);
+  }
+
+  return result.data;
+}
+
+const env = parseEnv();
+
+export function getEnv(): Env {
+  return env;
+}
+
+export function isDemoMode(): boolean {
+  return getEnv().DEMO_MODE;
+}
+
+export function isFounderSandbox(): boolean {
+  return getEnv().FOUNDER_SANDBOX;
+}
+
+export function getDemoNow(): Date {
+  return new Date(getEnv().DEMO_NOW);
+}

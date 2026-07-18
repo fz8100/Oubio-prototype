@@ -1,0 +1,23 @@
+{
+  "title": "Accounts",
+  "searchPlaceholder": "Search accounts…",
+  "filterAll": "All",
+  "filterActive": "Active",
+  "filterAtRisk": "At Risk",
+  "filterLead": "Lead",
+  "filterChurned": "Churned",
+  "addAccount": "Add account",
+  "editAccount": "Edit account",
+  "accountName": "Account name",
+  "industry": "Industry",
+  "owner": "Owner",
+  "plan": "Plan",
+  "mrr": "MRR",
+  "openInvoices": "Open invoices",
+  "primaryContact": "Primary contact",
+  "contactEmail": "Contact email",
+  "accountCount": "{{count}} accounts",
+  "noAccounts": "No accounts found.",
+  "saveChanges": "Save changes",
+  "cancel": "Cancel"
+}

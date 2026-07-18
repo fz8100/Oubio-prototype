@@ -1,0 +1,19 @@
+{
+  "pageTitle": "Oubio Workspace",
+  "pageSubtitle": "Describe an outcome. Oubio prepares the interface and completes approved work.",
+  "emptyTitle": "What would you like to accomplish?",
+  "emptyDescription": "Ask Oubio to find, create, update or review something in the CRM.",
+  "connectedTo": "Connected to Northstar CRM",
+  "commandPlaceholder": "Ask Oubio to find, create, update or review something…",
+  "keyboardHint": "Ctrl+Enter",
+  "planningStatus": "Planning…",
+  "executingStatus": "Executing…",
+  "taskReviewPending": "Review pending invoices",
+  "taskReviewPendingDesc": "Table and metrics",
+  "taskCompare": "Compare receivables",
+  "taskCompareDesc": "Chart view",
+  "taskCreate": "Create an invoice",
+  "taskCreateDesc": "Form",
+  "taskUpdate": "Update a record safely",
+  "taskUpdateDesc": "Action with confirmation"
+}

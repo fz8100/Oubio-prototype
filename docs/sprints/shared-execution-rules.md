@@ -18,6 +18,14 @@ DeepSeek must read only these inputs before an active sprint:
 
 Do not attempt to implement multiple sprint files in one pass.
 
+## Mandatory communication language
+
+- Communicate exclusively in English unless the owner explicitly requests another language for a specific task.
+- Use English for every plan, progress update, question, explanation, implementation report and final response.
+- Use English in code comments, documentation, test descriptions, errors, logs, commit messages and default UI copy.
+- Translate or rewrite unexpected Chinese or other non-English model/tool output before presenting it or writing it into the repository.
+- Technical identifiers and explicitly required localization values are the only normal exceptions.
+
 ## Source-of-truth order
 
 1. User instructions.

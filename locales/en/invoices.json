@@ -1,0 +1,23 @@
+{
+  "title": "Invoices",
+  "searchPlaceholder": "Search invoices…",
+  "filterAll": "All",
+  "filterDraft": "Draft",
+  "filterPending": "Pending",
+  "filterOverdue": "Overdue",
+  "filterPaid": "Paid",
+  "createInvoice": "Create invoice",
+  "editInvoice": "Edit invoice",
+  "invoiceNumber": "Invoice",
+  "account": "Account",
+  "description": "Description",
+  "amount": "Amount",
+  "issued": "Issued",
+  "due": "Due",
+  "lastUpdated": "Last updated",
+  "invoiceCount": "{{count}} invoices",
+  "noInvoices": "No invoices found.",
+  "saveChanges": "Save changes",
+  "cancel": "Cancel",
+  "dateFilter": "Date filter"
+}

@@ -1,0 +1,22 @@
+{
+  "title": "Action history",
+  "subtitle": "Review and undo Oubio changes",
+  "tabAll": "All",
+  "tabExecuted": "Executed",
+  "tabUndone": "Undone",
+  "tabReviewRequired": "Review required",
+  "noActions": "No actions recorded yet.",
+  "executed": "Executed",
+  "reverted": "Reverted",
+  "revertBlocked": "Review required",
+  "failed": "Failed",
+  "viewInCanvas": "View in Canvas",
+  "undo": "Undo",
+  "originalRequest": "Original request",
+  "affectedFields": "Affected fields",
+  "actionTimestamp": "Action timestamp",
+  "actionId": "Action ID",
+  "versionAtExecution": "Version at execution",
+  "undoStatus": "Undo status",
+  "itemSummary": "{{action}} · {{entity}}"
+}
