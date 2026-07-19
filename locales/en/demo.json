@@ -3,5 +3,10 @@
   "sandboxNotice": "Changes affect a shared sandbox environment.",
   "resetSuccess": "Demo data has been reset successfully.",
   "verifySuccess": "All verification checks passed.",
-  "verifyFailure": "Verification failed: {{reason}}"
+  "verifyFailure": "Verification failed: {{reason}}",
+  "placeholderDashboard": "Dashboard metrics and charts will render here",
+  "placeholderAccounts": "Accounts table with filters will render here",
+  "placeholderInvoices": "Invoices table with filters will render here",
+  "placeholderCanvas": "Oubio Canvas will render here",
+  "sprintLabel": "Sprint {{number}}"
 }

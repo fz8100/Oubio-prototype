@@ -20,7 +20,7 @@ const eslintConfig = [
     rules: {
       "@typescript-eslint/no-explicit-any": "error",
       "max-lines": ["error", { max: 300, skipBlankLines: true, skipComments: true }],
-      "no-console": ["warn", { allow: ["warn", "error"] }],
+      "no-console": ["warn", { allow: ["warn", "error", "log"] }],
     },
   },
 ];

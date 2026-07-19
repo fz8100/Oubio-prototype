@@ -1,5 +1,3 @@
-import "server-only";
-
 import { z } from "zod";
 
 const booleanStringSchema = z
@@ -51,10 +49,13 @@ export function parseEnv(
   return result.data;
 }
 
-const env = parseEnv();
+let cachedEnv: Env | null = null;
 
 export function getEnv(): Env {
-  return env;
+  if (!cachedEnv) {
+    cachedEnv = parseEnv();
+  }
+  return cachedEnv;
 }
 
 export function isDemoMode(): boolean {

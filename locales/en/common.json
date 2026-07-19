@@ -17,6 +17,8 @@
   "redo": "Redo",
   "search": "Search",
   "clear": "Clear",
+  "help": "Help",
+  "notifications": "Notifications",
   "clearFilters": "Clear filters",
   "noResults": "No results found.",
   "error": "An error occurred.",
@@ -29,5 +31,6 @@
   "created": "Created",
   "status": "Status",
   "actions": "Actions",
+  "outstanding": "Outstanding",
   "openInCrm": "View in CRM"
 }

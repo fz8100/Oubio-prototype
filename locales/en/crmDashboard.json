@@ -20,6 +20,8 @@
   "totalInvoiced": "Total invoiced",
   "totalCollected": "Total collected",
   "comparison": "+8.4% from last month",
+  "periodLastMonth": "Last month",
+  "periodLastQuarter": "Last quarter",
   "totalAmount": "Total amount",
   "invoiceCount": "{{count}} invoices"
 }

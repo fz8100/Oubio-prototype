@@ -6,3 +6,70 @@ datasource db {
 generator client {
   provider = "prisma-client-js"
 }
+
+model Account {
+  id           String    @id @default(cuid())
+  name         String
+  industry     String
+  ownerName    String
+  status       String    @default("Active")
+  plan         String    @default("Growth")
+  mrrCents     Int       @default(0)
+  contactName  String
+  contactEmail String
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  invoices     Invoice[]
+}
+
+model Invoice {
+  id            String   @id @default(cuid())
+  invoiceNumber String   @unique
+  accountId     String
+  amountCents   Int
+  status        String   @default("Pending")
+  issuedAt      DateTime
+  dueAt         DateTime
+  description   String
+  version       Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  account       Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+}
+
+model ActionLog {
+  id                 String    @id @default(cuid())
+  command            String
+  actionType         String
+  entityType         String
+  targetId           String
+  entityLabel        String
+  beforeState        String?
+  afterState         String?
+  versionAtExecution Int?
+  status             String    @default("EXECUTED")
+  undoAvailable      Boolean   @default(false)
+  failureReason      String?
+  createdAt          DateTime  @default(now())
+  revertedAt         DateTime?
+}
+
+model PendingAction {
+  id                   String    @id @default(cuid())
+  command              String
+  actionType           String
+  entityType           String
+  targetId             String
+  entityLabel          String
+  expectedVersion      Int
+  resolvedPayload      String
+  payloadHash          String
+  payloadSchemaVersion Int       @default(1)
+  status               String    @default("PENDING")
+  expiresAt            DateTime
+  createdAt            DateTime  @default(now())
+  executedAt           DateTime?
+}

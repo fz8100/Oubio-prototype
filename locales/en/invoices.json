@@ -17,6 +17,7 @@
   "lastUpdated": "Last updated",
   "invoiceCount": "{{count}} invoices",
   "noInvoices": "No invoices found.",
+  "filterSummary": "{{count}} invoices · {{total}}",
   "saveChanges": "Save changes",
   "cancel": "Cancel",
   "dateFilter": "Date filter"
