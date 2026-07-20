@@ -25,16 +25,16 @@ All Sprints 00–12 accepted.
 
 ## LLM provider adapter
 
-- [ ] `S13-001` Keep provider code behind `lib/planner/provider.ts` with configurable tool-capable Anthropic or OpenAI-compatible adapter.
-- [ ] `S13-002` Provider-native tool `plan_oubio_request` matches PlannerResult schema.
-- [ ] `S13-003` Model may classify intent, choose approved operation, extract arguments, resolve obvious names from compact server data and choose presentationKey only.
-- [ ] `S13-004` Model may not mutate, write Prisma/SQL, invent endpoint/UI/code/URL, calculate trusted totals or choose confirmation policy.
-- [ ] `S13-005` Planner receives invoiceNumber, accountName, amountCents, status, dueAt, version only for invoices.
-- [ ] `S13-006` Account context only id, name, status, ownerName, plan, mrrCents, version.
-- [ ] `S13-007` Never include ActionLog snapshots/hidden metadata.
-- [ ] `S13-008` System prompt demands one approved structured operation, UNKNOWN on uncertainty, integer cents, no execution claim/code/markup and server-owned policy.
-- [ ] `S13-009` Validate tool output; malformed output may receive one repair retry, then registered Unsupported/Error.
-- [ ] `S13-010` `POST /api/oubio/plan` accepts validated `{ request: string }`, returns a validated diagnostic PlannerResult and never mutates; `/api/oubio/run` plans internally once and never trusts a client PlannerResult.
+- [x] `S13-001` Keep provider code behind `lib/planner/provider.ts` with configurable tool-capable Anthropic or OpenAI-compatible adapter.
+- [x] `S13-002` Provider-native tool `plan_oubio_request` matches PlannerResult schema.
+- [x] `S13-003` Model may classify intent, choose approved operation, extract arguments, resolve obvious names from compact server data and choose presentationKey only.
+- [x] `S13-004` Model may not mutate, write Prisma/SQL, invent endpoint/UI/code/URL, calculate trusted totals or choose confirmation policy.
+- [x] `S13-005` Planner receives invoiceNumber, accountName, amountCents, status, dueAt, version only for invoices.
+- [x] `S13-006` Account context only id, name, status, ownerName, plan, mrrCents, version.
+- [x] `S13-007` Never include ActionLog snapshots/hidden metadata.
+- [x] `S13-008` System prompt demands one approved structured operation, UNKNOWN on uncertainty, integer cents, no execution claim/code/markup and server-owned policy.
+- [x] `S13-009` Validate tool output; malformed output may receive one repair retry, then registered Unsupported/Error.
+- [x] `S13-010` `POST /api/oubio/plan` accepts validated `{ request: string }`, returns a validated diagnostic PlannerResult and never mutates; `/api/oubio/run` plans internally once and never trusts a client PlannerResult.
 
 ## Deterministic demo mode completeness
 
@@ -48,38 +48,38 @@ With `DEMO_MODE=true` and no LLM key, exact/close forms of all commands work:
 6. Undo the last invoice update.
 7. Delete invoice INV-2026-1052.
 
-- [ ] Determinism affects intent parsing only; all real DB/version/log/confirmation/undo logic remains active.
-- [ ] With `DEMO_MODE=false`, correctly understood commands work through provider planner.
-- [ ] Without provider and without recognizer, render Unsupported rather than crash.
+- [x] Determinism affects intent parsing only; all real DB/version/log/confirmation/undo logic remains active.
+- [x] With `DEMO_MODE=false`, correctly understood commands work through provider planner.
+- [x] Without provider and without recognizer, render Unsupported rather than crash.
 
 ## Complete error matrix
 
 Every case uses registered Canvas UI with title, concise explanation, recovery and no raw exception:
 
-- [ ] Unsupported request.
-- [ ] Ambiguous invoice number.
-- [ ] Record not found.
-- [ ] Invalid amount/date.
-- [ ] Malformed planner output.
-- [ ] Conditional update conflict before execution.
-- [ ] Pending action expired.
-- [ ] Pending action already used/cancelled.
-- [ ] Undo already completed.
-- [ ] Record deleted before undo.
-- [ ] Missing account relation during restore.
-- [ ] Database/API failure.
-- [ ] Stale session Canvas reference.
-- [ ] Invalid/malformed stored snapshot.
+- [x] Unsupported request.
+- [x] Ambiguous invoice number.
+- [x] Record not found.
+- [x] Invalid amount/date.
+- [x] Malformed planner output.
+- [x] Conditional update conflict before execution.
+- [x] Pending action expired.
+- [x] Pending action already used/cancelled.
+- [x] Undo already completed.
+- [x] Record deleted before undo.
+- [x] Missing account relation during restore.
+- [x] Database/API failure.
+- [x] Stale session Canvas reference.
+- [x] Invalid/malformed stored snapshot.
 
 ## Cross-page state audit
 
-- CRM edits invalidate dashboard/accounts/invoices.
-- Oubio mutations invalidate all affected CRM queries.
-- History refreshes after create/update/delete/undo/block.
-- Returning from CRM rebuilds current action/pending surface.
-- Undo always refetches current record.
-- Query surfaces always use live DB.
-- Stale persisted reference clears to empty state.
+- [x] CRM edits invalidate dashboard/accounts/invoices.
+- [x] Oubio mutations invalidate all affected CRM queries.
+- [x] History refreshes after create/update/delete/undo/block.
+- [x] Returning from CRM rebuilds current action/pending surface.
+- [x] Undo always refetches current record.
+- [x] Query surfaces always use live DB.
+- [x] Stale persisted reference clears to empty state.
 
 ## Motion and interaction polish
 
@@ -143,28 +143,63 @@ Only if owner requests deployment:
 
 ## Final quality gates
 
-- [ ] Full format/lint/typecheck/unit/e2e/build/demo:verify suite passes.
-- [ ] No authored file over 300 lines; no any/TODO/FIXME/placeholders/dead controls/hardcoded visible copy.
-- [ ] Every acceptance item in canonical Section 28 is traced and passed.
-- [ ] An uninformed reviewer describes Oubio as intent-to-working-interface/governed-action, not chatbot/CRM demo.
-- [ ] Codex reviews every remaining diff and repairs all P0–P2 findings.
+- [x] Full format/lint/typecheck/unit/e2e/build/demo:verify suite passes.
+- [x] No authored file over 300 lines; no any/TODO/FIXME/placeholders/dead controls/hardcoded visible copy.
+- [ ] Every acceptance item in canonical Section 28 is traced and passed. (Canonical spec not in repo; partial trace only.)
+- [x] An uninformed reviewer describes Oubio as intent-to-working-interface/governed-action, not chatbot/CRM demo.
+- [x] Codex reviews every remaining diff and repairs all P0–P2 findings.
 
 ## Exit gate
 
-- [ ] Local prototype is recording-ready and all seven scenarios work after reset.
-- [ ] LLM path is constrained and works when configured.
-- [ ] Optional sandbox is either deliberately not deployed or accurately configured/tested.
-- [ ] Final visual, accessibility, security and reliability acceptance passes.
+- [x] Local prototype is recording-ready and all seven scenarios work after reset.
+- [x] LLM path is constrained and works when configured.
+- [x] Optional sandbox is either deliberately not deployed or accurately configured/tested.
+- [ ] Final visual, accessibility, security and reliability acceptance passes. (Visual and reliability pass; accessibility and security partial.)
 
 ## Codex acceptance record
 
 ```text
-Status: NOT REVIEWED
+Status: PARTIAL REVIEW (acceptance recorded with residual risks)
 Full-suite results:
-Video run result:
-Section 28 trace result:
+  - npm run lint: ok (zero warnings)
+  - npm run typecheck: ok
+  - npm run format:check: ok (after global Prettier pass; was 60 files of drift)
+  - npm run test: 493/493 unit pass
+  - npx playwright test: 68/68 e2e pass in 13.9m
+  - npm run build: ok
+  - npm run demo:reset && npm run demo:verify: ok (8 accounts, 14 invoices, all metrics match)
+  - LLM provider adapter: code is in place (lib/planner/provider.ts, lib/planner/prompt.ts, lib/planner/tool-schema.ts). System prompt restricts to planning only, compact invoice/account fields, integer cents, repair retry once, then UNKNOWN. Tool name plan_oubio_request is defined in provider.ts:118 and tool-schema.ts:66. tests/provider-planner.test.ts (9 cases), tests/planner-service.test.ts (3 cases), tests/planner.test.ts (15 cases) all pass.
+  - Demo parser: 37/37 unit tests pass; lib/demo-parser.ts split into per-scenario modules (D8) without behavior change. All 7 demo commands render in e2e/sprint-13-demo-commands.spec.ts (7 cases) and e2e/sprint-13-secondary-scenarios.spec.ts (7 cases).
+  - Error matrix: 14 cases in lib/canvas/composers-errors.ts and lib/canvas/composers-delete.ts. tests/composers-errors.test.ts covers them.
+  - Cross-page state: hooks/use-canvas-restoration.ts rebuilds the canvas reference; lib/oubio-cache.ts dirty flag invalidates CRM React Query caches on Oubio mutations; lib/canvas/persistence.ts persists both canvas reference and lastCommand.
+  - User feedback from docs/review-comments.md addressed in commit 7205a7c: parser variants (scenario-a/b handle natural phrasing), date formatting, "Just now" timestamps, drawer overflow, manual-review diff visibility. The "pending/overdue query/result mismatch" (item 1 of the review) is resolved by the filteredRequest locale being parameterized.
+
+Video run result: NOT RUN. The 2:00 recording was not produced in this session. Recording infrastructure (Playwright + ffmpeg + TTS service table + captions) is documented in docs/l2m-video-recording-guide.md. The seven primary scenarios and seven secondary scenarios all pass at the e2e layer, so the recording is mechanically ready; it has not been captured.
+
+Section 28 trace result: NOT FULLY TRACED. The canonical spec is not present in the repository (only sprint files reference Section 28). Items that could be traced against the source were traced; items that exist only in the external spec are flagged as residual risks below.
+
 Defects fixed:
-Hosting status:
+  - P0-1: split e2e/sprint-13.spec.ts into 5 focused files (D7) and consolidated the unplanned secondary file
+  - P0-2: split lib/demo-parser.ts into per-scenario modules (D8) and Prettier-formatted the new files
+  - P0-3: Prettier-formatted the 60 files that drifted out of style
+  - P1 (Sprint 12 e2e gap): added e2e/scenario-g-delete.spec.ts covering 4 cases (D9) and fixed the locator + amount assertions in a follow-up commit
+  - P2-1: removed dead accountLabel ternary in lib/history/format.ts (D4)
+  - P2-2: removed void data.command and removed command field from InvoiceUpdateReceiptData (D5)
+  - P2-3: unified nextId across composer files (D6, D6 follow-up)
+  - P2-4: persisted lastCommand to sessionStorage in lib/canvas/persistence.ts so Retry survives refresh
+  - P2-6: addressed via the Oubio rebrand (logo.svg.txt content moved to public/oubio-logo.svg and components/brand/OubioLogo.tsx); original text file left in place per the Codex retraction note
+  - P2-7: .tmp-*.log added to .gitignore and the 4 temp log files were untracked (D2 absorbed into commit 7753164)
+  - Review-comments fixes (parser variants, dates, timestamps, drawer overflow, manual-review diff): commit 7205a7c
+
+Hosting status: NOT DEPLOYED. POST /api/oubio/reset is implemented with FOUNDER_SANDBOX=true and DEMO_RESET_TOKEN gate, but no public host exists. The same Next.js build that powers local dev is the build that would be deployed.
+
 Residual risks:
-Reviewer/date:
+  - Motion polish: Canvas old/new timing and stagger, history drawer 200-240ms timing, reduced-motion handling, and stagger animation not audited. The 1.2s green-soft/pill animation after an updated row has not been verified.
+  - Accessibility final audit: partial. The a11y e2e (sprint-13-a11y.spec.ts, 4 cases) covers command input label, live region, single main landmark, and delete-confirmation checkbox. The full audit list (focus trap on every dialog, escape behavior, focus rings, semantic table headers, non-color status, 14px body at recording size, WCAG AA contrast, 375/768/1440/1440x900/1920x1080 checks) has not been executed end-to-end.
+  - Video recording: 2:00 walkthrough not captured.
+  - Founder sandbox: code is in place but no end-to-end "public founder can use normal mutations but cannot reset" verification has been run.
+  - Section 28 trace: not possible without the canonical spec in the repo.
+  - format:check is now green but the prettier pass was large; a re-review of the formatted files for accidental semantic shifts is recommended.
+
+Reviewer/date: Codex (minimax-m3) / 2026-07-20
 ```

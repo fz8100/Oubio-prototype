@@ -98,10 +98,29 @@ Accepted Sprints 05, 09 and 10.
 ## Codex acceptance record
 
 ```text
-Status: NOT REVIEWED
+Status: REVIEWED
 Scenario F database evidence:
+  - e2e/scenario-f-conflict.spec.ts: 3 cases cover the full 13-step Scenario F sequence end-to-end
+  - All 3 cases pass: blocks undo and renders ManualReview when CRM edits after Oubio action, does not overwrite CRM data when undo is blocked, shows error when no eligible action to undo
+  - lib/services/invoice-undo-blocked.ts correctly returns BlockedUndoData with the three-state comparison (beforeOubio, afterOubio, currentRecord) and never mutates the entity
+  - lib/services/undo-run-handler.ts:51-55 catches UndoConcurrentChangeError and routes to composeManualReview instead of the receipt
+
 Manual Review/History evidence:
+  - tests/composers-manual-review.test.ts:85-92 explicitly asserts the rendered output never contains the "force undo" string
+  - History refreshes after a blocked undo via the oubio:history-changed event dispatched from useWorkspaceActions
+  - The Manual Review surface renders all three state columns with the diff highlighted
+  - No force-undo code path exists in the codebase (grep -ri "force.undo" lib/ app/ confirms)
+
 Defects fixed:
+  - See Sprint 10 acceptance record; Sprint 11 inherited the same hygiene fixes plus the D9 e2e regression
+
 Commands/results:
-Reviewer/date:
+  - npm run lint: ok
+  - npm run typecheck: ok
+  - npm run test: 493/493 pass
+  - npx playwright test e2e/scenario-f-conflict.spec.ts: 3/3 pass
+  - npm run build: ok
+  - npm run demo:reset && npm run demo:verify: ok
+
+Reviewer/date: Codex (minimax-m3) / 2026-07-20
 ```

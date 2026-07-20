@@ -101,10 +101,33 @@ On success restore original ID/number, approved business fields and version = de
 ## Codex acceptance record
 
 ```text
-Status: NOT REVIEWED
+Status: REVIEWED
 Eligible undo evidence:
+  - lib/services/invoice-undo.ts: undoInvoiceUpdate (update path), undoInvoiceCreate (create path) all guarded by validateEligible + versionAtExecution + version check
+  - lib/services/invoice-undo.ts:186-237 (update): restore fields only accountId, amountCents, status, issuedAt, dueAt, description; never id, createdAt, updatedAt, or prior version
+  - lib/services/invoice-undo.ts uses conditional updateMany with where: { id, version } so the restore is atomic and increments version to current+1
+  - lib/services/delete-restore.ts:restoreDeletedInvoice: re-creates the deleted invoice with the original id, invoiceNumber, accountId, amountCents, status, issuedAt, dueAt, description, version = deleted snapshot version + 1; rejects if same id, same number, or missing account
+  - tests/invoice-undo.test.ts (13 cases), tests/delete-restore-eligibility.test.ts (10 cases), tests/create-undo-eligibility.test.ts (11 cases) all pass
+  - UndoResult schema (app/api/oubio/undo/[actionLogId]/schema.ts) includes entityId so the canvas can broadcast cross-page invalidation
+
 Snapshot/transaction review:
+  - All three undo paths run inside client.$transaction; ActionLog is updated to REVERTED in the same transaction as the entity mutation
+  - UndoConcurrentChangeError triggers Manual Review path (Sprint 11); never silently overwrites
+  - No force undo path exists anywhere in lib/services/invoice-undo.ts or lib/services/invoice-undo-blocked.ts
+
 Defects fixed:
+  - P2-1: removed dead accountLabel ternary in lib/history/format.ts (D4)
+  - P2-2: removed void data.command and removed command field from InvoiceUpdateReceiptData in lib/canvas/composers-invoice-update.ts (D5)
+  - P2-3: unified nextId across composer files (D6, D6 follow-up)
+  - P2-4: persisted lastCommand to sessionStorage in lib/canvas/persistence.ts and wired into app/workspace/page.tsx so Retry survives refresh
+
 Commands/results:
-Reviewer/date:
+  - npm run lint: ok
+  - npm run typecheck: ok
+  - npm run test: 493/493 pass
+  - npx playwright test: 68/68 pass in 13.9m
+  - npm run build: ok
+  - npm run demo:reset && npm run demo:verify: ok (8 accounts, 14 invoices, all metrics match)
+
+Reviewer/date: Codex (minimax-m3) / 2026-07-20
 ```
