@@ -1,6 +1,6 @@
 import type { CanvasDocument } from "@/lib/canvas/schema";
 import { formatCents } from "@/lib/money";
-import { formatDate, parseDateOnly } from "@/lib/dates";
+import { formatDate, getAppNow, parseDateOnly } from "@/lib/dates";
 import { t } from "@/locales";
 import { generatedAt, nextId } from "./composers-shared";
 
@@ -41,6 +41,12 @@ function formatField(value: string, type: "currency" | "text" | "date"): string 
   if (type === "date") {
     const parsed = parseDateOnly(value);
     if (parsed) return formatDate(parsed);
+    // Handle ISO datetime strings by extracting the date portion (before "T")
+    const dateOnly = value.split("T")[0];
+    if (dateOnly && dateOnly.length === 10) {
+      const fallback = parseDateOnly(dateOnly);
+      if (fallback) return formatDate(fallback);
+    }
   }
   return value;
 }
@@ -101,9 +107,7 @@ export function composeInvoiceUpdateReceiptSurface(
   const issuedAtLabel = issuedAtDisplay ?? formatField(invoice.issuedAt, "date");
   const dueAtLabel = dueAtDisplay ?? formatField(invoice.dueAt, "date");
 
-  const executedAtLabel = executedAt
-    ? new Date(executedAt).toLocaleString("en-US", { timeZone: "UTC" })
-    : new Date().toLocaleString("en-US", { timeZone: "UTC" });
+  const executedAtLabel = formatDate(executedAt ? new Date(executedAt) : getAppNow());
 
   return {
     id: nextId("update-invoice-receipt"),

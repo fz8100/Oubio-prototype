@@ -5,7 +5,8 @@ export function tryParseScenarioB(
   _input: string,
   normalized: string,
 ): PlannerResult | null {
-  if (normalized.startsWith("show overdue invoices") && normalized.includes("above")) {
+  // Match: show (me|me the|the)? overdue invoices above $X
+  if (/\bshow\b.{0,30}overdue\s+invoices?\b.{0,20}\babove\b/i.test(normalized)) {
     const cents = extractThresholdCents(normalized);
     return {
       intent: "QUERY_INVOICES",
@@ -19,7 +20,16 @@ export function tryParseScenarioB(
     };
   }
 
-  if (normalized === "show overdue invoices" || normalized === "overdue invoices") {
+  // Match: show (me|me the|the)? overdue invoices
+  // Match: overdue invoices
+  // Match: list (all)? overdue invoices
+  // Match: what are (the)? overdue invoices?
+  if (
+    /\bshow\b.{0,20}overdue\s+invoices?\b/i.test(normalized) ||
+    normalized === "overdue invoices" ||
+    /\blist\b.{0,20}overdue\s+invoices?\b/i.test(normalized) ||
+    /\bwhat\b.{0,20}overdue\s+invoices?\b/i.test(normalized)
+  ) {
     return {
       intent: "QUERY_INVOICES",
       operation: "list_invoices",

@@ -144,15 +144,16 @@ export function composeFilteredInvoiceSurface(
   const count = invoices.length;
   const amountFilter = filters.find((f) => f.key === "amount");
   const statusFilter = filters.find((f) => f.key === "status");
+  const statusLabel = statusFilter?.label ?? "Overdue";
   const title =
     amountFilter && statusFilter
       ? `${statusFilter.label} invoices ${amountFilter.label.replace(/^Amount > /, "above ")}`
       : amountFilter
         ? `${statusFilter?.label ?? ""} invoices ${amountFilter.label.replace(/^Amount > /, "above ")}`.trim()
-        : (statusFilter?.label ?? t("canvas.overdueInvoices"));
+        : t("canvas.overdueInvoices");
   return {
     id: nextId("filter"),
-    requestLabel: t("canvas.filteredRequest"),
+    requestLabel: t("canvas.filteredRequest", { status: statusLabel }),
     title,
     subtitle: t("canvas.filteredSubtitle", {
       count,

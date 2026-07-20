@@ -4,10 +4,17 @@ export function tryParseScenarioA(
   _input: string,
   normalized: string,
 ): PlannerResult | null {
+  // Match: how many invoices are pending?
+  // Match: show (me|me the|the)? pending invoices
+  // Match: pending invoices
+  // Match: what (are|is) (the|my)? pending invoices?
+  // Match: list (all)? pending invoices
   if (
     normalized.includes("how many invoices are pending") ||
-    normalized === "show pending invoices" ||
-    normalized === "pending invoices"
+    /\bshow\b.{0,20}\bpending\s+invoices?\b/i.test(normalized) ||
+    normalized === "pending invoices" ||
+    /\blist\b.{0,20}\bpending\s+invoices?\b/i.test(normalized) ||
+    /\bwhat\b.{0,20}\bpending\s+invoices?\b/i.test(normalized)
   ) {
     return {
       intent: "QUERY_INVOICES",

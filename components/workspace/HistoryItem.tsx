@@ -170,7 +170,7 @@ export function HistoryItem({
         <section
           id={`history-details-${item.id}`}
           aria-labelledby={`history-${item.id}-title`}
-          className="border-t border-border bg-surface-subtle px-3 py-3"
+          className="overflow-x-hidden border-t border-border bg-surface-subtle px-3 py-3"
         >
           <h3 id={`history-${item.id}-title`} className="sr-only">
             {item.title}

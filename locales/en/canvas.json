@@ -60,7 +60,7 @@
   "dueColumn": "Due",
   "noPendingInvoices": "No pending invoices found.",
   "totalPending": "Total pending",
-  "filteredRequest": "Show overdue invoices",
+  "filteredRequest": "Show {{status}} invoices",
   "filteredSubtitle": "{{count}} invoices totaling {{total}}",
   "overdueCount": "Overdue invoices",
   "noMatchingInvoices": "No invoices match the filter.",

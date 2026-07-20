@@ -82,7 +82,7 @@ export function HistoryDrawer({
       position="right"
       restoreFocusRef={returnFocusRef}
     >
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 overflow-x-hidden">
         <Tabs
           label={t("history.tabsLabel")}
           activeTab={activeTab}

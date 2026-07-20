@@ -42,29 +42,47 @@ export function ManualReviewSurface({ block, onViewInCrm }: Props) {
       </div>
 
       {block.changedAfterAction.length > 0 && (
-        <div className="border-orange-soft bg-orange-soft/30 mb-4 rounded-lg border p-3">
-          <Typography variant="caption" className="mb-2 font-medium text-semantic-orange">
-            {t("canvas.changedAfterAction")}
-          </Typography>
+        <div className="border-orange-soft bg-orange-soft/20 mb-4 rounded-lg border-2 p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-semantic-orange text-xs font-bold text-white">
+              !
+            </div>
+            <Typography variant="body" className="font-semibold text-semantic-orange">
+              {t("canvas.changedAfterAction")}
+            </Typography>
+          </div>
           {block.changedAfterAction.map((change) => (
-            <div key={change.field} className="flex flex-wrap gap-3 py-1">
-              <Typography variant="body-small" as="span" className="w-24 font-medium">
+            <div
+              key={change.field}
+              className="border-orange-soft/50 mb-2 rounded-md border bg-white/40 px-3 py-2 last:mb-0"
+            >
+              <Typography variant="body-small" as="span" className="block font-semibold">
                 {change.field}
               </Typography>
-              <Typography
-                variant="body-small"
-                as="span"
-                className="text-text-tertiary line-through"
-              >
-                {change.oubioValue}
-              </Typography>
-              <Typography
-                variant="body-small"
-                as="span"
-                className="font-medium text-semantic-orange"
-              >
-                <span aria-hidden="true">-&gt;</span> {change.currentValue}
-              </Typography>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <Typography
+                  variant="body-small"
+                  as="span"
+                  className="text-text-tertiary line-through"
+                >
+                  {change.oubioValue}
+                </Typography>
+                <Typography
+                  variant="caption"
+                  as="span"
+                  className="text-text-tertiary"
+                  aria-hidden="true"
+                >
+                  →
+                </Typography>
+                <Typography
+                  variant="body-small"
+                  as="span"
+                  className="bg-semantic-orange/10 rounded-md px-2 py-0.5 font-bold text-semantic-orange"
+                >
+                  {change.currentValue}
+                </Typography>
+              </div>
             </div>
           ))}
         </div>

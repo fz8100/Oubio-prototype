@@ -256,9 +256,7 @@ export function composeInvoiceCreateReceiptSurface(
           },
           {
             label: t("canvas.createReceiptCreatedAt"),
-            value: new Date(data.createdAt).toLocaleString("en-US", {
-              timeZone: "UTC",
-            }),
+            value: formatDate(new Date(data.createdAt)),
           },
         ],
         actionLogId: data.actionLogId,
