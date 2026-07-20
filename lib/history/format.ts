@@ -24,7 +24,6 @@ export interface HistoryDisplayItem {
   undoDisabledReason: string | null;
   canViewInCanvas: boolean;
   canUndoNow: boolean;
-  accountLabel: string;
   command: string;
   targetId: string;
   versionAtExecution: number | null;
@@ -96,7 +95,6 @@ export function toDisplayItem(entry: ActionLogListEntry): HistoryDisplayItem {
     undoDisabledReason: status.undoDisabledReason,
     canViewInCanvas: true,
     canUndoNow: entry.status === "EXECUTED" && entry.undoAvailable,
-    accountLabel: entry.after?.invoiceNumber ? "" : "",
     command: entry.command,
     targetId: entry.targetId,
     versionAtExecution: entry.versionAtExecution,
