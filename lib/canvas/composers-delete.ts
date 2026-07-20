@@ -2,12 +2,7 @@ import type { CanvasDocument } from "@/lib/canvas/schema";
 import { t } from "@/locales";
 import { getAppNow } from "@/lib/dates";
 import type { DeletePayload } from "@/lib/services/delete-invoice";
-
-let composerCounter = 0;
-function nextId(prefix: string): string {
-  composerCounter += 1;
-  return `${prefix}-${composerCounter}-${Date.now()}`;
-}
+import { nextId } from "./composers-shared";
 
 function generatedAt(): string {
   return getAppNow().toISOString();

@@ -3,15 +3,10 @@ import { getAppNow } from "@/lib/dates";
 import { t } from "@/locales";
 import type { UndoResultDto } from "@/app/api/oubio/undo/[actionLogId]/schema";
 import type { BlockedUndoData } from "@/lib/services/invoice-undo-blocked";
+import { nextId } from "./composers-shared";
 
 function generatedAt(): string {
   return getAppNow().toISOString();
-}
-
-let composerCounter = 0;
-function nextId(prefix: string): string {
-  composerCounter += 1;
-  return `${prefix}-${composerCounter}-${Date.now()}`;
 }
 
 export function composeUndoReceipt(result: UndoResultDto): CanvasDocument {
