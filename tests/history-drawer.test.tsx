@@ -168,13 +168,34 @@ describe("HistoryDrawer", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("disables the Undo button for executed actions and explains why", () => {
+  it("enables the Undo button for eligible EXECUTED actions (Sprint 10)", () => {
     render(
       <HistoryDrawer
         open
         onClose={vi.fn()}
         returnFocusRef={{ current: null }}
         entries={[buildEntry({})]}
+        loading={false}
+        error={null}
+        onRetry={vi.fn()}
+        onViewInCanvas={vi.fn()}
+        onUndo={vi.fn()}
+        onAfterAction={vi.fn()}
+      />,
+    );
+    const undoButtons = screen.getAllByRole("button", { name: /Undo/ });
+    expect(undoButtons.length).toBeGreaterThan(0);
+    const undoButton = undoButtons[0];
+    expect(undoButton).toBeEnabled();
+  });
+
+  it("disables the Undo button for executed actions without undoAvailable", () => {
+    render(
+      <HistoryDrawer
+        open
+        onClose={vi.fn()}
+        returnFocusRef={{ current: null }}
+        entries={[buildEntry({ undoAvailable: false })]}
         loading={false}
         error={null}
         onRetry={vi.fn()}

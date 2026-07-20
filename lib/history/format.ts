@@ -95,7 +95,7 @@ export function toDisplayItem(entry: ActionLogListEntry): HistoryDisplayItem {
     undoAvailable: entry.undoAvailable,
     undoDisabledReason: status.undoDisabledReason,
     canViewInCanvas: true,
-    canUndoNow: false, // Wired in Sprint 10
+    canUndoNow: entry.status === "EXECUTED" && entry.undoAvailable,
     accountLabel: entry.after?.invoiceNumber ? "" : "",
     command: entry.command,
     targetId: entry.targetId,
@@ -116,7 +116,7 @@ function describeStatus(entry: ActionLogListEntry): {
       return {
         label: t("history.executed"),
         variant: "positive",
-        undoDisabledReason: t("history.undoComingSoon"),
+        undoDisabledReason: null,
       };
     }
     return {
@@ -248,7 +248,7 @@ function buildDetail(entry: ActionLogListEntry, createdAtLabel: string): History
       entry.versionAtExecution !== null
         ? `${t("common.version")} ${entry.versionAtExecution}`
         : "—",
-    undoStatusLabel: status.undoDisabledReason ?? t("history.undoComingSoon"),
+    undoStatusLabel: status.undoDisabledReason ?? t("history.undoAvailable"),
     affectedFields,
     context,
   };

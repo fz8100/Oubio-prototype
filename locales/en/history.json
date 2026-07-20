@@ -17,7 +17,7 @@
   "undo": "Undo",
   "undoUnavailableTitle": "Undo unavailable",
   "undoUnavailableExplanation": "Oubio will not undo this action automatically. Open it in Canvas to review the conflict.",
-  "undoComingSoon": "Undo is wired in Sprint 10.",
+  "undoAvailable": "Undo available",
   "originalRequest": "Original request",
   "affectedFields": "Affected fields",
   "actionTimestamp": "Action timestamp",

@@ -145,8 +145,7 @@ export function HistoryItem({
             size="sm"
             disabled
             aria-disabled="true"
-            title={item.undoDisabledReason ?? t("history.undoComingSoon")}
-            aria-label={t("history.undoComingSoon")}
+            title={item.undoDisabledReason ?? t("history.undoUnavailableExplanation")}
           >
             {t("history.undo")}
           </Button>

@@ -22,6 +22,8 @@ export {
 
 export { composeInvoiceComparisonSurface } from "./composers-comparison";
 
+export { composeUndoReceipt } from "./composers-undo";
+
 function currentMonthLabel(): string {
   return getAppNow().toLocaleDateString("en-US", {
     month: "long",

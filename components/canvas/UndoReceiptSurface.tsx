@@ -62,11 +62,18 @@ export function UndoReceiptSurface({ block, onViewInCrm }: Props) {
         </table>
       </div>
 
-      <Typography variant="caption" className="mb-4 block text-text-tertiary">
+      <Typography variant="caption" className="mb-2 block text-text-tertiary">
         {t("canvas.restoredAt", {
           time: new Date(block.restoredAt).toLocaleString("en-US"),
         })}{" "}
         - {t("canvas.versionLabel", { version: block.restoredVersion })}
+      </Typography>
+
+      <Typography
+        variant="caption"
+        className="mb-4 block font-medium text-text-secondary"
+      >
+        {t("canvas.undoRevertedNotice")}
       </Typography>
 
       {onViewInCrm && (

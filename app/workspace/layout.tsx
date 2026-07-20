@@ -12,6 +12,7 @@ import {
 } from "@/app/api/oubio/history/schema";
 import { historyCountDataSchema } from "@/app/api/oubio/history/count/schema";
 import { actionSurfaceDataSchema } from "@/app/api/oubio/actions/[actionLogId]/surface/schema";
+import { undoResponseDataSchema } from "@/app/api/oubio/undo/[actionLogId]/schema";
 import type { ActionLogListEntry } from "@/lib/queries/history";
 import type { HistoryDisplayItem } from "@/lib/history/format";
 
@@ -65,10 +66,13 @@ export default function WorkspaceLayout({ children }: { children: React.ReactNod
   useEffect(() => {
     const handler = () => {
       void refreshCount();
+      if (historyOpen) {
+        void reload();
+      }
     };
     window.addEventListener("oubio:history-changed", handler);
     return () => window.removeEventListener("oubio:history-changed", handler);
-  }, [refreshCount]);
+  }, [refreshCount, historyOpen, reload]);
 
   const handleOpenChange = (nextOpen: boolean) => {
     setHistoryOpen(nextOpen);
@@ -88,8 +92,25 @@ export default function WorkspaceLayout({ children }: { children: React.ReactNod
     }
   }, []);
 
-  const handleUndo = useCallback((_item: HistoryDisplayItem) => {
-    // Sprint 10: wire to /api/oubio/undo/[actionLogId].
+  const handleUndo = useCallback(async (item: HistoryDisplayItem) => {
+    try {
+      const result = await apiRequest(
+        `/api/oubio/undo/${encodeURIComponent(item.id)}`,
+        undoResponseDataSchema,
+        { method: "POST" },
+      );
+      window.dispatchEvent(
+        new CustomEvent("oubio:replace-canvas", { detail: result.document }),
+      );
+      window.dispatchEvent(new CustomEvent("oubio:history-changed"));
+      window.dispatchEvent(
+        new CustomEvent("oubio:invoice-updated", {
+          detail: { invoiceId: result.undoResult.entityLabel },
+        }),
+      );
+    } catch {
+      // Undo failed; user can retry from History.
+    }
   }, []);
 
   const handleAfterAction = useCallback(() => {

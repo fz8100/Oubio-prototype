@@ -18,10 +18,10 @@ Accepted Sprints 08 and 09. Delete restoration UI can be completed after Sprint 
 
 ## Undo selection
 
-- [ ] `S10-001` `undo_action` uses validated actionLogId.
-- [ ] `S10-002` `undo_last` selects newest log matching requested entity/action type, EXECUTED and undoAvailable true.
-- [ ] `S10-003` `Undo the last invoice update` filters Invoice + UPDATE; never selects newer CREATE/DELETE.
-- [ ] `S10-004` REVERTED, REVERT_BLOCKED, FAILED and unavailable actions are ineligible.
+- [x] `S10-001` `undo_action` uses validated actionLogId.
+- [x] `S10-002` `undo_last` selects newest log matching requested entity/action type, EXECUTED and undoAvailable true.
+- [x] `S10-003` `Undo the last invoice update` filters Invoice + UPDATE; never selects newer CREATE/DELETE.
+- [x] `S10-004` REVERTED, REVERT_BLOCKED, FAILED and unavailable actions are ineligible.
 
 ## Update undo transaction
 
@@ -33,16 +33,16 @@ Accepted Sprints 08 and 09. Delete restoration UI can be completed after Sprint 
 6. Set version to current + 1.
 7. Mark original log REVERTED and set revertedAt in same transaction.
 
-- [ ] Never spread a stored Prisma object into update data.
-- [ ] Invoice restore fields only: accountId, amountCents, status, issuedAt, dueAt, description.
-- [ ] Do not restore id/createdAt/updatedAt/prior version through update data.
+- [x] Never spread a stored Prisma object into update data.
+- [x] Invoice restore fields only: accountId, amountCents, status, issuedAt, dueAt, description.
+- [x] Do not restore id/createdAt/updatedAt/prior version through update data.
 
 ## Create undo
 
-- [ ] Delete created record only if it exists and current version equals versionAtExecution.
-- [ ] Mark original CREATE log REVERTED atomically.
-- [ ] If edited after creation, do not delete; conflict UI is Sprint 11.
-- [ ] Account relation constraints and dependent records are handled safely.
+- [x] Delete created record only if it exists and current version equals versionAtExecution.
+- [x] Mark original CREATE log REVERTED atomically.
+- [x] If edited after creation, do not delete; conflict UI is Sprint 11.
+- [x] Account relation constraints and dependent records are handled safely.
 
 ## Local delete restoration domain rule
 
@@ -57,13 +57,13 @@ On success restore original ID/number, approved business fields and version = de
 
 ## Undo API and Canvas
 
-- [ ] `POST /api/oubio/undo/[actionLogId]` validates ID/current eligibility and refetches current entity.
-- [ ] Return validated UndoReceipt.
-- [ ] Show restored entity, fields from → restoredTo, original actionLogId reference, restored version/time.
-- [ ] State clearly original action is reverted and cannot be undone again.
-- [ ] Invalidate entity/list/dashboard/account aggregates/History.
-- [ ] Update History item to Undone/REVERTED and remove active Undo.
-- [ ] Receipt reconstruction from History reflects REVERTED state accurately.
+- [x] `POST /api/oubio/undo/[actionLogId]` validates ID/current eligibility and refetches current entity.
+- [x] Return validated UndoReceipt.
+- [x] Show restored entity, fields from → restoredTo, original actionLogId reference, restored version/time.
+- [x] State clearly original action is reverted and cannot be undone again.
+- [x] Invalidate entity/list/dashboard/account aggregates/History.
+- [x] Update History item to Undone/REVERTED and remove active Undo.
+- [x] Receipt reconstruction from History reflects REVERTED state accurately.
 
 ## Error/edge states
 
@@ -93,9 +93,9 @@ On success restore original ID/number, approved business fields and version = de
 
 ## Exit gate
 
-- [ ] Eligible update/create undo works atomically and increments version correctly.
-- [ ] Duplicate/ineligible undo never mutates.
-- [ ] UndoReceipt and History accurately reflect lifecycle.
+- [x] Eligible update/create undo works atomically and increments version correctly.
+- [x] Duplicate/ineligible undo never mutates.
+- [x] UndoReceipt and History accurately reflect lifecycle.
 - [ ] Codex audits every restore field and transaction boundary.
 
 ## Codex acceptance record
