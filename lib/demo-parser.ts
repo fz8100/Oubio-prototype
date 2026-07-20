@@ -309,6 +309,76 @@ export function parseDemoCommand(input: string): PlannerResult {
     };
   }
 
+  // Scenario G: delete invoice (must be before update pattern)
+  if (/\bdelete\s+(invoice\s+)?inv-\d{4}-\d+/i.test(normalized)) {
+    const numberMatch = INVOICE_NUMBER_PATTERN.exec(normalized);
+    if (numberMatch) {
+      return {
+        intent: "DELETE_INVOICE",
+        operation: "prepare_invoice_delete",
+        arguments: { invoiceNumber: normalizeInvoiceNumber(numberMatch[0]) },
+        presentationKey: "invoice_delete_confirmation",
+        humanReadable: input.trim(),
+      };
+    }
+  }
+
+  // Scenario I: INSPECT invoice (show/explain/tell me about invoice)
+  if (
+    /\b(?:show|explain|tell|what|display|view|get|look at|summarize)\b.*\b(inv-\d{4}-\d+|invoice\s+inv-\d{4}-\d+)\b/i.test(
+      normalized,
+    )
+  ) {
+    const numberMatch = INVOICE_NUMBER_PATTERN.exec(normalized);
+    if (numberMatch) {
+      const isSummary = /\bexplain\b|\bsummary\b|\bsummarize\b/i.test(normalized);
+      return {
+        intent: "INSPECT",
+        operation: "inspect_entity",
+        arguments: {
+          entityType: "invoice",
+          entityRef: normalizeInvoiceNumber(numberMatch[0]),
+          presentation: isSummary ? "summary" : "detail",
+        },
+        presentationKey: "invoice_detail",
+        humanReadable: input.trim(),
+      };
+    }
+  }
+
+  // Scenario I: INSPECT account (show/explain/tell me about account)
+  if (
+    /\b(?:show|explain|tell|summarize)\b.+\baccount\b/i.test(normalized)
+  ) {
+    // Try to extract account name: text after "account for" OR before "account" at end
+    let name = "";
+    const afterMatch = normalized.match(
+      /account\s+(?:for\s+)?(.+?)(?:\?|$|\.)/i,
+    );
+    if (afterMatch?.[1] && afterMatch[1].trim().length > 0) {
+      name = afterMatch[1].trim();
+    } else {
+      // "account" is at the end — extract what comes before it
+      const beforeMatch = normalized.match(
+        /(?:tell|show|explain|summarize)\s+(?:me\s+)?(?:about\s+)?(.+?)\s+account\s*$/i,
+      );
+      if (beforeMatch?.[1]) name = beforeMatch[1].trim();
+    }
+    if (name.length > 0 && name.length < 80) {
+      return {
+        intent: "INSPECT",
+        operation: "inspect_entity",
+        arguments: {
+          entityType: "account",
+          entityRef: name,
+          presentation: "summary",
+        },
+        presentationKey: "account_summary",
+        humanReadable: input.trim(),
+      };
+    }
+  }
+
   // Scenario E: update invoice status (e.g. mark as paid)
   if (
     /\b(inv-\d{4}-\d+)\b/i.test(normalized) ||

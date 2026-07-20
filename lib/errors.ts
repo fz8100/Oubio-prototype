@@ -32,6 +32,11 @@ export type ErrorCode =
   | "UNSUPPORTED"
   | "PLANNER_INVALID"
   | "INVOICE_NUMBER_COLLISION"
+  | "STALE_SESSION"
+  | "UNDO_COMPLETED"
+  | "RECORD_DELETED"
+  | "MISSING_ACCOUNT_RELATION"
+  | "MALFORMED_SNAPSHOT"
   | "INTERNAL_ERROR";
 
 const HTTP_STATUS_BY_CODE: Record<ErrorCode, number> = {
@@ -44,6 +49,11 @@ const HTTP_STATUS_BY_CODE: Record<ErrorCode, number> = {
   UNSUPPORTED: 422,
   PLANNER_INVALID: 422,
   INVOICE_NUMBER_COLLISION: 409,
+  STALE_SESSION: 410,
+  UNDO_COMPLETED: 409,
+  RECORD_DELETED: 410,
+  MISSING_ACCOUNT_RELATION: 422,
+  MALFORMED_SNAPSHOT: 422,
   INTERNAL_ERROR: 500,
 };
 
@@ -67,6 +77,16 @@ function safeMessage(code: ErrorCode): string {
       return t("errors.plannerInvalid");
     case "INVOICE_NUMBER_COLLISION":
       return t("errors.createInvoiceNumberCollision");
+    case "STALE_SESSION":
+      return t("errors.staleSession");
+    case "UNDO_COMPLETED":
+      return t("errors.undoCompleted");
+    case "RECORD_DELETED":
+      return t("errors.recordDeleted");
+    case "MISSING_ACCOUNT_RELATION":
+      return t("errors.missingAccountRelation");
+    case "MALFORMED_SNAPSHOT":
+      return t("errors.malformedSnapshot");
     case "INTERNAL_ERROR":
       return t("errors.internalError");
   }
@@ -126,4 +146,24 @@ export function validationError(internalMessage: string): AppError {
 
 export function ambiguous(internalMessage: string): AppError {
   return new AppError("AMBIGUOUS", internalMessage);
+}
+
+export function staleSession(internalMessage: string): AppError {
+  return new AppError("STALE_SESSION", internalMessage);
+}
+
+export function undoCompleted(internalMessage: string): AppError {
+  return new AppError("UNDO_COMPLETED", internalMessage);
+}
+
+export function recordDeleted(internalMessage: string): AppError {
+  return new AppError("RECORD_DELETED", internalMessage);
+}
+
+export function missingAccountRelation(internalMessage: string): AppError {
+  return new AppError("MISSING_ACCOUNT_RELATION", internalMessage);
+}
+
+export function malformedSnapshot(internalMessage: string): AppError {
+  return new AppError("MALFORMED_SNAPSHOT", internalMessage);
 }

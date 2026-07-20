@@ -43,7 +43,7 @@ export function Dialog({
             event.preventDefault();
             restoreFocusRef.current.focus();
           }}
-          className={`fixed z-50 overflow-y-auto bg-surface p-6 shadow-popover focus:outline-none ${positionClass} ${width}`}
+          className={`motion-safe:animate-in fixed z-50 overflow-y-auto bg-surface p-6 shadow-popover transition-[transform,opacity] duration-200 focus:outline-none ${positionClass} ${width}`}
         >
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>

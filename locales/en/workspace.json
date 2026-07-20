@@ -20,5 +20,7 @@
   "taskCreate": "Create an invoice",
   "taskCreateDesc": "Form",
   "taskUpdate": "Update a record safely",
-  "taskUpdateDesc": "Action with confirmation"
+  "taskUpdateDesc": "Action with confirmation",
+  "taskDelete": "Delete an invoice",
+  "taskDeleteDesc": "Confirmation required"
 }

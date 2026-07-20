@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiRequest } from "@/lib/api-client";
 import type { InvoiceRow } from "@/lib/queries/invoices";
 import { invoiceRowSchema, invoiceRowsSchema } from "@/lib/api-schemas";
+import { consumeOubioCachesDirty } from "@/lib/oubio-cache";
 
 export interface InvoiceUpdatePayload {
   accountId: string;
@@ -23,6 +25,33 @@ export function useInvoices(
     dateTo?: string;
   } = {},
 ) {
+  const queryClient = useQueryClient();
+
+  // Consume a workspace mutation flag set on another page so the next
+  // CRM mount after a workspace action re-fetches the live state.
+  useEffect(() => {
+    if (consumeOubioCachesDirty()) {
+      queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts"] });
+    }
+  }, [queryClient]);
+
+  // Listen for Oubio mutations while the CRM page is already mounted.
+  useEffect(() => {
+    function onOubioMutation() {
+      queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts"] });
+    }
+    window.addEventListener("oubio:invoice-updated", onOubioMutation);
+    window.addEventListener("oubio:history-changed", onOubioMutation);
+    return () => {
+      window.removeEventListener("oubio:invoice-updated", onOubioMutation);
+      window.removeEventListener("oubio:history-changed", onOubioMutation);
+    };
+  }, [queryClient]);
+
   const sp = new URLSearchParams();
   if (params.status) sp.set("status", params.status);
   if (params.search) sp.set("search", params.search);

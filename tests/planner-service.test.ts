@@ -20,13 +20,20 @@ describe("shared planning service", () => {
           choices: [
             {
               message: {
-                content: JSON.stringify({
-                  intent: "QUERY_INVOICES",
-                  operation: "list_invoices",
-                  arguments: { status: "Pending" },
-                  presentationKey: "invoice_status_summary",
-                  humanReadable: "Show pending invoices",
-                }),
+                tool_calls: [
+                  {
+                    function: {
+                      name: "plan_oubio_request",
+                      arguments: JSON.stringify({
+                        intent: "QUERY_INVOICES",
+                        operation: "list_invoices",
+                        arguments: { status: "Pending" },
+                        presentationKey: "invoice_status_summary",
+                        humanReadable: "Show pending invoices",
+                      }),
+                    },
+                  },
+                ],
               },
             },
           ],
@@ -47,13 +54,20 @@ describe("shared planning service", () => {
           choices: [
             {
               message: {
-                content: JSON.stringify({
-                  intent: "QUERY_INVOICES",
-                  operation: "delete_everything",
-                  arguments: {},
-                  presentationKey: "invoice_list",
-                  humanReadable: "Unsafe",
-                }),
+                tool_calls: [
+                  {
+                    function: {
+                      name: "plan_oubio_request",
+                      arguments: JSON.stringify({
+                        intent: "QUERY_INVOICES",
+                        operation: "delete_everything",
+                        arguments: {},
+                        presentationKey: "invoice_list",
+                        humanReadable: "Unsafe",
+                      }),
+                    },
+                  },
+                ],
               },
             },
           ],
@@ -63,7 +77,8 @@ describe("shared planning service", () => {
     await expect(
       planRequest("Unsafe request", { env: configuredEnv, fetchImplementation }),
     ).resolves.toMatchObject({ intent: "UNKNOWN" });
-    expect(fetchImplementation).toHaveBeenCalledOnce();
+    // Called twice: initial + repair retry
+    expect(fetchImplementation).toHaveBeenCalledTimes(2);
   });
 
   it("uses a deterministic demo recognizer without an API call", async () => {

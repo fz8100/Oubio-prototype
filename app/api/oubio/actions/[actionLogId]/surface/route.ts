@@ -5,6 +5,7 @@ import {
   composeInvoiceCreateReceiptSurface,
   composeInvoiceUpdateReceiptSurface,
   composeManualReview,
+  composeDeleteReceipt,
 } from "@/lib/canvas/composers";
 import { formatDate } from "@/lib/dates";
 import { parseRouteId } from "@/lib/http/request-validation";
@@ -33,16 +34,37 @@ export async function GET(
 
 async function rebuildSurface(entry: ActionLogListEntry) {
   if (entry.status === "REVERT_BLOCKED") {
-    // Reconstruct the ManualReview from stored snapshots + current DB state
     const blockedData = await buildBlockedUndoData(entry);
     return composeManualReview(blockedData);
+  }
+  if (entry.isDelete) {
+    const before = entry.before;
+    return composeDeleteReceipt({
+      actionLogId: entry.id,
+      entityLabel: entry.entityLabel,
+      summaryFields: [
+        { label: "Invoice #", value: entry.entityLabel },
+        {
+          label: "Account",
+          value: (before as { accountName?: string })?.accountName ?? entry.entityLabel,
+        },
+        {
+          label: "Amount",
+          value: before ? centsDisplay(before.amountCents) : "—",
+        },
+        { label: "Status", value: before?.status ?? "—" },
+        { label: "Due", value: before?.dueAt ?? "—" },
+      ],
+      undoAvailable: entry.undoAvailable,
+      deletedAt: entry.createdAt,
+    });
   }
   if (entry.isCreate && entry.after) {
     return composeInvoiceCreateReceiptSurface({
       invoice: {
         id: entry.targetId,
         invoiceNumber: entry.after.invoiceNumber,
-        accountId: entry.after.issuedAt, // unused; the create form uses real current row
+        accountId: entry.targetId,
         accountName: entry.entityLabel,
         amountCents: entry.after.amountCents,
         status: entry.after.status,
@@ -121,7 +143,10 @@ async function buildBlockedUndoData(entry: ActionLogListEntry): Promise<BlockedU
   const afterOubio: BlockedUndoData["comparison"]["afterOubio"] = [
     { label: "Invoice #", value: entry.entityLabel },
     { label: "Status", value: entry.after?.status ?? "—" },
-    { label: "Amount", value: entry.after ? centsDisplay(entry.after.amountCents) : "—" },
+    {
+      label: "Amount",
+      value: entry.after ? centsDisplay(entry.after.amountCents) : "—",
+    },
     { label: "Due date", value: entry.after?.dueAt ?? "—" },
     { label: "Description", value: entry.after?.description ?? "—" },
   ];

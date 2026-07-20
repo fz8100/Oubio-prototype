@@ -121,6 +121,7 @@ export async function restoreDeletedInvoice(
 
     return {
       actionLogId: log.id,
+      entityId: log.targetId,
       entityType: "Invoice",
       entityLabel: snapshot.invoiceNumber ?? log.entityLabel,
       operation: "CREATE",

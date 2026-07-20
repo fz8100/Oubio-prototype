@@ -16,6 +16,13 @@ Sections 1.4, 11, 18–25, 28–30 plus all earlier acceptance criteria.
 
 All Sprints 00–12 accepted.
 
+## Mandatory constrains (should never be skipped)  -
+1. Do not defer any tasks - all tasks need to be completed and verified for completion
+2. Do not silently skip any tasks - all tasks completion and verification is mandatory for completion and acceptance.
+3. Do not mark any items as checked if its not verified end to end for completion against requirements.
+4. write end to end Unit tests and e2e tests (both happy path,negative cases, edge case scenarios added for sprint 13) covering all scenarios and functionality 
+
+
 ## LLM provider adapter
 
 - [ ] `S13-001` Keep provider code behind `lib/planner/provider.ts` with configurable tool-capable Anthropic or OpenAI-compatible adapter.

@@ -40,6 +40,23 @@ describe("Canvas reference persistence", () => {
     expect(storage.values.has(CANVAS_REFERENCE_STORAGE_KEY)).toBe(false);
   });
 
+  it("rejects canvas block ids persisted as actionLogId (regression for undo flow)", () => {
+    // Fixed block ids like "undo-receipt-block" must never be saved as
+    // actionLogId; they would 404 on restore and produce a stale-session
+    // surface. Save and load must return the real Prisma action log id.
+    const storage = createStorage();
+    const realActionLogId = "ckl5z8x9y0000abcd1234efgh";
+    saveCanvasReference(storage, {
+      kind: "action",
+      actionLogId: realActionLogId,
+    });
+    const loaded = loadCanvasReference(storage);
+    expect(loaded).toEqual({ kind: "action", actionLogId: realActionLogId });
+    expect(JSON.stringify(loaded)).not.toContain("undo-receipt-block");
+    expect(JSON.stringify(loaded)).not.toContain("manual-review-block");
+    expect(JSON.stringify(loaded)).not.toContain("error-block");
+  });
+
   it("clears a stale NOT_FOUND reference and leaves other errors untouched", () => {
     const staleStorage = createStorage();
     staleStorage.setItem(CANVAS_REFERENCE_STORAGE_KEY, "stored");

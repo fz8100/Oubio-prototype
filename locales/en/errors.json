@@ -15,5 +15,16 @@
   "createInvoiceAmountInvalid": "Enter a positive dollar amount.",
   "createInvoiceDatesInvalid": "The due date must be on or after the issue date.",
   "createInvoiceDescriptionInvalid": "Describe the work in 500 characters or fewer.",
-  "createInvoiceNumberCollision": "The invoice number allocator could not produce a unique number. Please retry."
+  "createInvoiceNumberCollision": "The invoice number allocator could not produce a unique number. Please retry.",
+  "staleSession": "Your session reference is no longer valid. The Canvas has been cleared.",
+  "undoCompleted": "This undo action has already been completed.",
+  "recordDeleted": "The record was deleted before the undo could complete.",
+  "missingAccountRelation": "The account associated with this record no longer exists.",
+  "malformedSnapshot": "The stored snapshot data is invalid and cannot be used for restoration.",
+  "databaseFailure": "A database error occurred. Please try again.",
+  "pendingAlreadyUsed": "This confirmation has already been used or cancelled.",
+  "pendingExpired": "The confirmation window has expired. Please submit the request again.",
+  "ambiguousInvoice": "Multiple invoices matched this number. Please be more specific.",
+  "invalidAmountOrDate": "The amount or date provided is invalid. Please correct and try again.",
+  "plannerMalformed": "The planner produced an invalid response. Please rephrase your request."
 }

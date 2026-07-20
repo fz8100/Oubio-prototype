@@ -49,9 +49,9 @@ describe("composeManualReview", () => {
     expect(parsed.success).toBe(true);
   });
 
-  it("sets document status to ERROR", () => {
+  it("sets document status to REVIEW_REQUIRED", () => {
     const doc = composeManualReview(sampleBlockedData);
-    expect(doc.status).toBe("ERROR");
+    expect(doc.status).toBe("REVIEW_REQUIRED");
   });
 
   it("includes Undo requires manual review title", () => {

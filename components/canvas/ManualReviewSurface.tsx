@@ -70,6 +70,13 @@ export function ManualReviewSurface({ block, onViewInCrm }: Props) {
         </div>
       )}
 
+      <div className="mb-4 text-[12px] text-text-tertiary">
+        {t("canvas.undoBlockedVersionInfo", {
+          expected: block.expectedVersion,
+          current: block.currentVersion,
+        })}
+      </div>
+
       {onViewInCrm && (
         <Button variant="secondary" size="sm" onClick={onViewInCrm}>
           {t("canvas.openInCrmAction")}

@@ -13,6 +13,7 @@ import {
 import { historyCountDataSchema } from "@/app/api/oubio/history/count/schema";
 import { actionSurfaceDataSchema } from "@/app/api/oubio/actions/[actionLogId]/surface/schema";
 import { undoResponseDataSchema } from "@/app/api/oubio/undo/[actionLogId]/schema";
+import { markOubioCachesDirty } from "@/lib/oubio-cache";
 import type { ActionLogListEntry } from "@/lib/queries/history";
 import type { HistoryDisplayItem } from "@/lib/history/format";
 
@@ -106,10 +107,11 @@ export default function WorkspaceLayout({ children }: { children: React.ReactNod
       if (result.undoResult) {
         window.dispatchEvent(
           new CustomEvent("oubio:invoice-updated", {
-            detail: { invoiceId: result.undoResult.entityLabel },
+            detail: { invoiceId: result.undoResult.entityId },
           }),
         );
       }
+      markOubioCachesDirty();
     } catch {
       // Undo/block failed; user can retry from History.
     }

@@ -12,9 +12,10 @@ import type { CanvasBlock } from "@/lib/canvas/blocks";
 interface Props {
   block: Extract<CanvasBlock, { type: "delete_receipt" }>;
   onViewInCrm?: () => void;
+  onUndo?: () => void;
 }
 
-export function DeleteReceiptSurface({ block, onViewInCrm }: Props) {
+export function DeleteReceiptSurface({ block, onViewInCrm, onUndo }: Props) {
   return (
     <Card padding="md">
       <div className="mb-4 flex items-center gap-3">
@@ -57,11 +58,18 @@ export function DeleteReceiptSurface({ block, onViewInCrm }: Props) {
         </table>
       </div>
 
-      {onViewInCrm && (
-        <Button variant="secondary" size="sm" onClick={onViewInCrm}>
-          {t("common.openInCrm")}
-        </Button>
-      )}
+      <div className="flex items-center gap-3">
+        {block.undoAvailable && onUndo && (
+          <Button variant="secondary" size="sm" onClick={onUndo}>
+            {t("canvas.undoAction")}
+          </Button>
+        )}
+        {onViewInCrm && (
+          <Button variant="secondary" size="sm" onClick={onViewInCrm}>
+            {t("common.openInCrm")}
+          </Button>
+        )}
+      </div>
     </Card>
   );
 }

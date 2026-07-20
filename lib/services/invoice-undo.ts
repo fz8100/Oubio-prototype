@@ -8,6 +8,7 @@ import type { InvoiceSnapshot } from "@/lib/snapshots/schema";
 
 export interface UndoResult {
   actionLogId: string;
+  entityId: string;
   entityType: "Invoice";
   entityLabel: string;
   operation: "UPDATE" | "CREATE";
@@ -249,6 +250,7 @@ export async function undoInvoiceUpdate(
 
     return {
       actionLogId: log.id,
+      entityId: current.id,
       entityType: "Invoice",
       entityLabel: current.invoiceNumber,
       operation: "UPDATE",
@@ -295,6 +297,7 @@ export async function undoInvoiceCreate(
 
     return {
       actionLogId: log.id,
+      entityId: current.id,
       entityType: "Invoice",
       entityLabel: current.invoiceNumber,
       operation: "CREATE",

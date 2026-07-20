@@ -103,7 +103,7 @@ export function RecentInvoiceTable({
         emptyMessage={t("invoices.noInvoices")}
         className={
           highlightId
-            ? "[&_tr[data-highlighted=true]]:bg-green-soft [&_tr[data-highlighted=true]]:transition-colors [&_tr[data-highlighted=true]]:duration-1000"
+            ? "[&_tr[data-highlighted=true]]:bg-green-soft [&_tr[data-highlighted=true]]:transition-colors [&_tr[data-highlighted=true]]:duration-[1200ms]"
             : undefined
         }
         rowAttrs={

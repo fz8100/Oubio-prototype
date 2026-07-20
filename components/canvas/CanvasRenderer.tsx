@@ -170,6 +170,7 @@ function BlockRenderer({
       return (
         <DeleteReceiptSurface
           block={block}
+          onUndo={onUndo}
           onViewInCrm={onViewInCrm ? () => onViewInCrm(block) : undefined}
         />
       );

@@ -3,7 +3,7 @@ import { planRequest } from "@/lib/services/planner";
 import { plannerResultSchema } from "@/lib/planner/schema";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
 import { getDashboardMetrics } from "@/lib/queries/dashboard";
-import { listInvoices } from "@/lib/queries/invoices";
+import { listInvoices, getInvoiceByNumber } from "@/lib/queries/invoices";
 import { listAccounts } from "@/lib/queries/accounts";
 import {
   composePendingInvoiceSurface,
@@ -13,10 +13,16 @@ import {
   composeInvoiceUpdateReceiptSurface,
   composeUnsupportedSurface,
   composeErrorSurface,
-  composeUndoReceipt,
-  composeManualReview,
+  composeInvalidAmountDateSurface,
+  composeMalformedPlannerSurface,
+  composeConflictSurface,
+  composeAmbiguousInvoiceSurface,
+  composeRecordNotFoundSurface,
+  composeDatabaseFailureSurface,
+  composeInvoiceDetailSurface,
+  composeAccountSummarySurface,
 } from "@/lib/canvas/composers";
-import { ok, toHttpError } from "@/lib/errors";
+import { ok } from "@/lib/errors";
 import { planRequestSchema } from "@/lib/planner/request";
 import { PlannerInputError } from "@/lib/demo-parser";
 import { prisma } from "@/lib/db";
@@ -29,31 +35,15 @@ import {
   updateInvoiceWithLog,
 } from "@/lib/services/invoice-update";
 import { formatDate, getAppNow } from "@/lib/dates";
-import {
-  undoLast,
-  undoInvoiceUpdate,
-  undoInvoiceCreate,
-  UndoNotEligibleError,
-  UndoConcurrentChangeError,
-  type UndoResult,
-} from "@/lib/services/invoice-undo";
-import {
-  blockUndoInvoiceUpdate,
-  blockUndoInvoiceCreate,
-} from "@/lib/services/invoice-undo-blocked";
+import { handleDeleteInvoiceRun } from "@/lib/services/delete-run-handler";
+import { handleUndoRun } from "@/lib/services/undo-run-handler";
 
-function undoReceiptFromResult(
-  result: UndoResult,
-): ReturnType<typeof composeUndoReceipt> {
-  return composeUndoReceipt({
-    actionLogId: result.actionLogId,
-    entityType: result.entityType,
-    entityLabel: result.entityLabel,
-    operation: result.operation,
-    restoredFields: result.restoredFields,
-    restoredVersion: result.restoredVersion,
-    restoredAt: result.restoredAt,
-  });
+function safeCanvasDoc(doc: unknown): unknown {
+  const validated = canvasDocumentSchema.safeParse(doc);
+  if (!validated.success) {
+    return composeErrorSurface("Internal composition error. Please try again.", true);
+  }
+  return validated.data;
 }
 
 export async function POST(request: NextRequest) {
@@ -67,11 +57,9 @@ export async function POST(request: NextRequest) {
     const parsed = planRequestSchema.safeParse(body);
 
     if (!parsed.success) {
-      const doc = composeErrorSurface(
-        "Invalid request format. Please enter a valid request.",
-        false,
+      return NextResponse.json(
+        ok(composeInvalidAmountDateSurface("Please enter a valid request.")),
       );
-      return NextResponse.json(ok(doc));
     }
 
     const normalized = parsed.data.request;
@@ -80,27 +68,22 @@ export async function POST(request: NextRequest) {
       plannerResult = await planRequest(normalized);
     } catch (error) {
       if (error instanceof PlannerInputError) {
-        return NextResponse.json(ok(composeErrorSurface(error.message, false)));
+        return NextResponse.json(ok(composeInvalidAmountDateSurface(error.message)));
       }
-      throw error;
+      return NextResponse.json(ok(composeDatabaseFailureSurface()));
     }
 
-    // Validate planner output
     const validated = plannerResultSchema.safeParse(plannerResult);
     if (!validated.success) {
-      const doc = composeUnsupportedSurface(normalized);
-      return NextResponse.json(ok(doc));
+      return NextResponse.json(ok(composeMalformedPlannerSurface()));
     }
 
     const plan = validated.data;
 
-    // Handle UNKNOWN
     if (plan.intent === "UNKNOWN") {
-      const doc = composeUnsupportedSurface(normalized);
-      return NextResponse.json(ok(doc));
+      return NextResponse.json(ok(composeUnsupportedSurface(normalized)));
     }
 
-    // Execute query and compose result
     let doc;
 
     if (
@@ -171,8 +154,7 @@ export async function POST(request: NextRequest) {
     ) {
       if (!hasInvoiceChanges(plan.arguments.changes)) {
         doc = composeErrorSurface("Provide at least one change to apply.", false);
-        const docValidated = canvasDocumentSchema.safeParse(doc);
-        return NextResponse.json(ok(docValidated.success ? docValidated.data : doc));
+        return NextResponse.json(ok(safeCanvasDoc(doc)));
       }
       try {
         const result = await updateInvoiceWithLog({
@@ -207,98 +189,55 @@ export async function POST(request: NextRequest) {
         });
       } catch (error) {
         if (error instanceof InvoiceNotFoundError) {
-          doc = composeErrorSurface(
-            `Invoice ${error.invoiceNumber} was not found.`,
-            false,
-          );
+          doc = composeRecordNotFoundSurface(error.invoiceNumber);
         } else if (error instanceof InvoiceAmbiguousNumberError) {
-          doc = composeErrorSurface(
-            `Invoice number ${error.invoiceNumber} is ambiguous.`,
-            false,
-          );
+          doc = composeAmbiguousInvoiceSurface(error.invoiceNumber);
         } else if (error instanceof InvoiceUpdateConflictError) {
-          doc = composeErrorSurface(
-            "The invoice changed before the action completed.",
-            false,
-          );
+          doc = composeConflictSurface(`INV-${plan.arguments.invoiceNumber}`);
         } else if (error instanceof InvoiceNoChangeError) {
           doc = composeErrorSurface(
             "The invoice already matches the requested change.",
             false,
           );
         } else {
-          throw error;
+          doc = composeDatabaseFailureSurface();
         }
       }
+    } else if (
+      plan.intent === "DELETE_INVOICE" &&
+      plan.presentationKey === "invoice_delete_confirmation"
+    ) {
+      doc = await handleDeleteInvoiceRun(plan);
     } else if (plan.intent === "UNDO" && plan.operation === "undo_last") {
-      try {
-        const entityType = "Invoice";
-        const actionType = plan.arguments.actionType ?? "UPDATE_INVOICE";
-        const last = await undoLast({
-          entityType,
-          actionType,
-        });
-
-        if (!last) {
-          doc = composeErrorSurface("No eligible action found to undo.", false);
-        } else if (last.actionType === "UPDATE_INVOICE") {
-          try {
-            const result = await undoInvoiceUpdate({
-              actionLogId: last.actionLogId,
-            });
-            doc = undoReceiptFromResult(result);
-          } catch (undoError) {
-            if (undoError instanceof UndoConcurrentChangeError) {
-              const blocked = await blockUndoInvoiceUpdate({
-                actionLogId: last.actionLogId,
-              });
-              doc = composeManualReview(blocked);
-            } else if (undoError instanceof UndoNotEligibleError) {
-              doc = composeErrorSurface(undoError.message, false);
-            } else {
-              throw undoError;
-            }
-          }
-        } else if (last.actionType === "CREATE_INVOICE") {
-          try {
-            const result = await undoInvoiceCreate({
-              actionLogId: last.actionLogId,
-            });
-            doc = undoReceiptFromResult(result);
-          } catch (undoError) {
-            if (undoError instanceof UndoConcurrentChangeError) {
-              const blocked = await blockUndoInvoiceCreate({
-                actionLogId: last.actionLogId,
-              });
-              doc = composeManualReview(blocked);
-            } else if (undoError instanceof UndoNotEligibleError) {
-              doc = composeErrorSurface(undoError.message, false);
-            } else {
-              throw undoError;
-            }
-          }
+      doc = await handleUndoRun(plan);
+    } else if (plan.intent === "INSPECT") {
+      if (plan.arguments.entityType === "invoice") {
+        const invoice = await getInvoiceByNumber(plan.arguments.entityRef);
+        if (!invoice) {
+          doc = composeRecordNotFoundSurface(plan.arguments.entityRef);
         } else {
-          doc = composeErrorSurface("Undo is not supported for this action type.", false);
+          doc = composeInvoiceDetailSurface(invoice);
         }
-      } catch (error) {
-        if (error instanceof UndoNotEligibleError) {
-          doc = composeErrorSurface(error.message, false);
+      } else if (plan.arguments.entityType === "account") {
+        const accounts = await listAccounts({ search: plan.arguments.entityRef });
+        const account = accounts[0] ?? null;
+        if (!account) {
+          doc = composeRecordNotFoundSurface(plan.arguments.entityRef);
         } else {
-          throw error;
+          const relatedInvoices = await listInvoices({
+            accountName: account.name,
+          });
+          doc = composeAccountSummarySurface(account, relatedInvoices);
         }
+      } else {
+        doc = composeUnsupportedSurface(normalized);
       }
     } else {
       doc = composeUnsupportedSurface(normalized);
     }
 
-    const docValidated = canvasDocumentSchema.safeParse(doc);
-    if (!docValidated.success) {
-      doc = composeErrorSurface("Internal composition error. Please try again.", true);
-    }
-
-    return NextResponse.json(ok(doc));
-  } catch (error) {
-    const err = toHttpError(error);
-    return NextResponse.json(err.body, { status: err.status });
+    return NextResponse.json(ok(safeCanvasDoc(doc)));
+  } catch {
+    return NextResponse.json(ok(composeDatabaseFailureSurface()));
   }
 }

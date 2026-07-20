@@ -61,7 +61,7 @@ export function composeManualReview(data: BlockedUndoData): CanvasDocument {
       entity: data.entityLabel,
       timestamp,
     }),
-    status: "ERROR",
+    status: "REVIEW_REQUIRED",
     generatedAt: generatedAt(),
     blocks: [
       {

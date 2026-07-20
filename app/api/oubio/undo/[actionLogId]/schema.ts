@@ -4,6 +4,7 @@ import { canvasDocumentSchema } from "@/lib/canvas/schema";
 export const undoResultSchema = z
   .object({
     actionLogId: z.string().min(1),
+    entityId: z.string().min(1),
     entityType: z.literal("Invoice"),
     entityLabel: z.string().min(1),
     operation: z.enum(["UPDATE", "CREATE"]),

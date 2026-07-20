@@ -109,6 +109,22 @@ const unknownSchema = z
   })
   .strict();
 
+const inspectSchema = z
+  .object({
+    intent: z.literal("INSPECT"),
+    operation: z.literal("inspect_entity"),
+    arguments: z
+      .object({
+        entityType: z.enum(["invoice", "account"]),
+        entityRef: z.string().min(1),
+        presentation: z.enum(["detail", "summary", "related"]),
+      })
+      .strict(),
+    presentationKey: z.enum(["invoice_detail", "account_summary"]),
+    humanReadable: z.string().min(1),
+  })
+  .strict();
+
 export const plannerResultSchema = z.discriminatedUnion("intent", [
   queryInvoicesSchema,
   compareInvoicesSchema,
@@ -116,6 +132,7 @@ export const plannerResultSchema = z.discriminatedUnion("intent", [
   updateInvoiceSchema,
   deleteInvoiceSchema,
   undoSchema,
+  inspectSchema,
   unknownSchema,
 ]);
 
@@ -135,4 +152,5 @@ export type CreateInvoiceFormPlan = z.infer<typeof createInvoiceFormSchema>;
 export type UpdateInvoicePlan = z.infer<typeof updateInvoiceSchema>;
 export type DeleteInvoicePlan = z.infer<typeof deleteInvoiceSchema>;
 export type UndoPlan = z.infer<typeof undoSchema>;
+export type InspectPlan = z.infer<typeof inspectSchema>;
 export type UnknownPlan = z.infer<typeof unknownSchema>;

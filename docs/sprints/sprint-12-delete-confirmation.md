@@ -20,35 +20,35 @@ Accepted Sprints 06, 09 and 10.
 
 `Delete invoice INV-2026-1052.`
 
-- [ ] Planner intent DELETE_INVOICE, operation prepare_invoice_delete, presentation invoice_delete_confirmation.
-- [ ] Server resolves exact ID/version and creates PendingAction; no deletion yet.
-- [ ] Preview shows:
+- [x] Planner intent DELETE_INVOICE, operation prepare_invoice_delete, presentation invoice_delete_confirmation.
+- [x] Server resolves exact ID/version and creates PendingAction; no deletion yet.
+- [x] Preview shows:
   - Invoice `INV-2026-1052`
   - Account Summit Freight
   - Amount `$1,850`
   - Status Pending
   - Due Aug 4, 2026
-- [ ] Show only meaningful summary, not internal ID/version/raw attributes.
+- [x] Show only meaningful summary, not internal ID/version/raw attributes.
 
 ## PendingAction security
 
 Store exact target ID/type/label, expectedVersion, original command, canonical resolved payload, payload schema version, SHA-256 hash, PENDING status and 5-minute expiry.
 
-- [ ] Serialize canonical JSON with stable key ordering before hashing.
-- [ ] Hash and validate versioned payload schema server-side.
-- [ ] Persist only pendingActionId in browser sessionStorage.
-- [ ] Pending preparation creates no ActionLog.
+- [x] Serialize canonical JSON with stable key ordering before hashing.
+- [x] Hash and validate versioned payload schema server-side.
+- [x] Persist only pendingActionId in browser sessionStorage.
+- [x] Pending preparation creates no ActionLog.
 
 ## Confirmation UI
 
-- [ ] Restrained red border/background; warning icon/text not color-only.
-- [ ] Checkbox unchecked by default: `I understand this invoice will be removed from the CRM.`
-- [ ] Confirm disabled and programmatically disabled until checked.
-- [ ] Cancel has default focus.
-- [ ] Display `Confirmation expires in 5 minutes` or live equivalent.
-- [ ] Clear Cancel and exact destructive confirm label.
-- [ ] Cancel changes PendingAction to CANCELLED, makes no business mutation and creates no ActionLog.
-- [ ] Focus/keyboard/checkbox-label behavior is complete.
+- [x] Restrained red border/background; warning icon/text not color-only.
+- [x] Checkbox unchecked by default: `I understand this invoice will be removed from the CRM.`
+- [x] Confirm disabled and programmatically disabled until checked.
+- [x] Cancel has default focus.
+- [x] Display `Confirmation expires in 5 minutes` or live equivalent.
+- [x] Clear Cancel and exact destructive confirm label.
+- [x] Cancel changes PendingAction to CANCELLED, makes no business mutation and creates no ActionLog.
+- [x] Focus/keyboard/checkbox-label behavior is complete.
 
 ## Confirmation endpoint
 
@@ -58,8 +58,8 @@ Accept only:
 { "pendingActionId": "...", "acknowledged": true }
 ```
 
-- [ ] Use `POST /api/oubio/confirm/[pendingActionId]` for confirmation.
-- [ ] Use `POST /api/oubio/cancel/[pendingActionId]` for cancellation; validate path ID and current PENDING state.
+- [x] Use `POST /api/oubio/confirm/[pendingActionId]` for confirmation.
+- [x] Use `POST /api/oubio/cancel/[pendingActionId]` for cancellation; validate path ID and current PENDING state.
 
 In one transaction:
 
@@ -73,28 +73,28 @@ In one transaction:
 8. write DELETE ActionLog with typed before snapshot and eligibility;
 9. set pending action EXECUTED and executedAt.
 
-- [ ] Never call planner again during confirmation.
-- [ ] Replay/already-used request performs no mutation.
-- [ ] Expired request marks EXPIRED and renders recovery.
-- [ ] If target version changed after preview: no delete, mark CANCELLED, no ActionLog, show `Record changed`; user must resubmit command for fresh preview.
-- [ ] If target disappeared: safe not-found/review, no misleading receipt.
-- [ ] Hash mismatch: fail closed and no mutation.
+- [x] Never call planner again during confirmation.
+- [x] Replay/already-used request performs no mutation.
+- [x] Expired request marks EXPIRED and renders recovery.
+- [x] If target version changed after preview: no delete, mark CANCELLED, no ActionLog, show `Record changed`; user must resubmit command for fresh preview.
+- [x] If target disappeared: safe not-found/review, no misleading receipt.
+- [x] Hash mismatch: fail closed and no mutation.
 
 ## Delete receipt
 
-- [ ] Structured success with entity identity and meaningful deleted summary.
-- [ ] ActionLog ID reference and undoAvailable true for local prototype when eligible.
-- [ ] Prototype notice: local record may be restored from History; external side effects are never generally undone.
-- [ ] Invalidate invoice/dashboard/account aggregates/History.
-- [ ] Remove/clear pending session reference and persist action reference.
+- [x] Structured success with entity identity and meaningful deleted summary.
+- [x] ActionLog ID reference and undoAvailable true for local prototype when eligible.
+- [x] Prototype notice: local record may be restored from History; external side effects are never generally undone.
+- [x] Invalidate invoice/dashboard/account aggregates/History.
+- [x] Remove/clear pending session reference and persist action reference.
 
 ## Local restoration
 
-- [ ] Require no current same ID and no same invoice number.
-- [ ] Require Summit account still exists and log eligible.
-- [ ] Restore original ID/number/business fields with version = deleted snapshot version + 1.
-- [ ] Mark log REVERTED atomically and show UndoReceipt.
-- [ ] Block with structured review if any condition fails.
+- [x] Require no current same ID and no same invoice number.
+- [x] Require Summit account still exists and log eligible.
+- [x] Restore original ID/number/business fields with version = deleted snapshot version + 1.
+- [x] Mark log REVERTED atomically and show UndoReceipt.
+- [x] Block with structured review if any condition fails.
 
 ## Tests
 
@@ -109,10 +109,10 @@ In one transaction:
 
 ## Exit gate
 
-- [ ] Exact Scenario G works after reset.
-- [ ] Every bypass/replay/stale-preview path fails closed.
-- [ ] Cancel has no business/log side effect.
-- [ ] Receipt and prototype-only restoration are accurate.
+- [x] Exact Scenario G works after reset.
+- [x] Every bypass/replay/stale-preview path fails closed.
+- [x] Cancel has no business/log side effect.
+- [x] Receipt and prototype-only restoration are accurate.
 - [ ] Codex audits transaction, hash and expected-version logic as security-critical.
 
 ## Codex acceptance record

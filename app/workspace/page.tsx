@@ -8,57 +8,16 @@ import { CommandDock } from "@/components/workspace/CommandDock";
 import { t } from "@/locales";
 import { canvasDocumentSchema, type CanvasDocument } from "@/lib/canvas/schema";
 import type { CanvasBlock } from "@/lib/canvas/blocks";
-import { composeErrorSurface } from "@/lib/canvas/composers";
-import { DEFAULT_DEMO_NOW } from "@/lib/config/demo";
 import { apiRequest } from "@/lib/api-client";
 import { invoiceFormDataSchema } from "@/app/api/oubio/forms/invoice/schema";
 import { saveCanvasReference, clearCanvasReference } from "@/lib/canvas/persistence";
+import { useCanvasRestoration } from "@/hooks/use-canvas-restoration";
 import { parseCents } from "@/lib/money";
+import { markOubioCachesDirty } from "@/lib/oubio-cache";
+import { useWorkspaceActions } from "@/hooks/use-workspace-actions";
+import { EMPTY_CANVAS_DOC } from "@/lib/canvas/empty-canvas-doc";
+import { composeErrorSurface } from "@/lib/canvas/composers";
 import { z } from "zod";
-
-const EMPTY_DOC: CanvasDocument = {
-  id: "empty",
-  requestLabel: t("workspace.initialRequestLabel"),
-  title: t("workspace.pageTitle"),
-  subtitle: t("workspace.pageSubtitle"),
-  status: "READY",
-  blocks: [
-    {
-      type: "empty_state",
-      id: "empty-start",
-      title: t("workspace.emptyTitle"),
-      description: t("workspace.emptyDescription"),
-      tasks: [
-        {
-          label: t("workspace.taskReviewPending"),
-          description: t("workspace.taskReviewPendingDesc"),
-          icon: "table",
-          command: "How many invoices are pending?",
-        },
-        {
-          label: t("workspace.taskCompare"),
-          description: t("workspace.taskCompareDesc"),
-          icon: "chart",
-          command: "Compare paid and overdue invoices this month.",
-        },
-        {
-          label: t("workspace.taskCreate"),
-          description: t("workspace.taskCreateDesc"),
-          icon: "form",
-          command:
-            "Create an invoice for Northstar Labs for $8,500 due August 15 for onboarding support.",
-        },
-        {
-          label: t("workspace.taskUpdate"),
-          description: t("workspace.taskUpdateDesc"),
-          icon: "action",
-          command: "Mark invoice INV-2026-1047 as paid.",
-        },
-      ],
-    },
-  ],
-  generatedAt: DEFAULT_DEMO_NOW,
-};
 
 function planningLabel(command: string): string {
   return /invoice/i.test(command)
@@ -85,7 +44,7 @@ const numericFormSchema = z
 
 export default function WorkspacePage() {
   const router = useRouter();
-  const [currentDoc, setCurrentDoc] = useState<CanvasDocument>(EMPTY_DOC);
+  const [currentDoc, setCurrentDoc] = useState<CanvasDocument>(EMPTY_CANVAS_DOC);
   const [planning, setPlanning] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [statusLabel, setStatusLabel] = useState<string>();
@@ -125,6 +84,9 @@ export default function WorkspacePage() {
       window.removeEventListener("oubio:replace-canvas", handler as EventListener);
   }, [replaceDocument]);
 
+  // Restore persisted canvas reference on mount (cross-page state)
+  useCanvasRestoration(replaceDocument);
+
   const handleSubmit = useCallback(
     async (command: string): Promise<boolean> => {
       const normalized = command.trim().replace(/\s+/g, " ");
@@ -150,6 +112,17 @@ export default function WorkspacePage() {
         }
         if (document.status === "SUCCESS" || document.status === "AWAITING_INPUT") {
           notifyHistoryChanged();
+          markOubioCachesDirty();
+        }
+        // Persist pending action reference for delete confirmations
+        const confirmBlock = document.blocks.find(
+          (block) => block.type === "delete_confirmation",
+        );
+        if (confirmBlock?.type === "delete_confirmation") {
+          saveCanvasReference(window.sessionStorage, {
+            kind: "pending",
+            pendingActionId: confirmBlock.pendingActionId,
+          });
         }
         return true;
       } catch (error) {
@@ -244,7 +217,7 @@ export default function WorkspacePage() {
 
   const restoreEmptyDocument = useCallback(() => {
     clearCanvasReference(window.sessionStorage);
-    void replaceDocument(EMPTY_DOC);
+    void replaceDocument(EMPTY_CANVAS_DOC);
   }, [replaceDocument]);
 
   const clearInvoiceFilters = useCallback(() => {
@@ -267,6 +240,15 @@ export default function WorkspacePage() {
     [router],
   );
 
+  const { handleDeleteConfirm, handleDeleteCancel, handleUndo } = useWorkspaceActions({
+    currentDoc,
+    inFlightRef,
+    replaceDocument,
+    notifyHistoryChanged,
+    setPlanning,
+    setStatusLabel,
+  });
+
   return (
     <>
       <CanvasViewport document={currentDoc}>
@@ -281,6 +263,9 @@ export default function WorkspacePage() {
             onClearFilters={clearInvoiceFilters}
             onFormCancel={restoreEmptyDocument}
             onFormSubmit={handleFormSubmit}
+            onDeleteConfirm={handleDeleteConfirm}
+            onDeleteCancel={handleDeleteCancel}
+            onUndo={handleUndo}
             onViewInCrm={(block) => handleViewInCrm(block)}
             loading={planning}
           />

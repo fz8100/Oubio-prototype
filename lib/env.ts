@@ -19,6 +19,7 @@ const envSchema = z
     PLANNER_PROVIDER: optionalNonEmptyString,
     PLANNER_MODEL: optionalNonEmptyString,
     PLANNER_API_KEY: optionalNonEmptyString,
+    PLANNER_API_STYLE: z.enum(["openai", "anthropic"]).default("openai").optional(),
     DEMO_RESET_TOKEN: optionalNonEmptyString,
   })
   .refine(
