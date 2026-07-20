@@ -251,6 +251,42 @@ describe("INSPECT demo parser", () => {
     }
   });
 
+  it("parses 'Explain me the invoice for Summit Freight account' as INSPECT account (regression for 'Record not found')", () => {
+    const result = parseDemoCommand("Explain me the invoice for Summit Freight account");
+    expect(result.intent).toBe("INSPECT");
+    if (isInspectPlan(result)) {
+      expect(result.arguments.entityType).toBe("account");
+      expect(result.arguments.entityRef).toBe("summit freight");
+    }
+  });
+
+  it("parses 'Show me the invoices for Acme Robotics' as INSPECT account", () => {
+    const result = parseDemoCommand("Show me the invoices for Acme Robotics");
+    expect(result.intent).toBe("INSPECT");
+    if (isInspectPlan(result)) {
+      expect(result.arguments.entityType).toBe("account");
+      expect(result.arguments.entityRef).toBe("acme robotics");
+    }
+  });
+
+  it("parses 'Tell me the invoice for Nova Retail' (no trailing 'account') as INSPECT account", () => {
+    const result = parseDemoCommand("Tell me the invoice for Nova Retail");
+    expect(result.intent).toBe("INSPECT");
+    if (isInspectPlan(result)) {
+      expect(result.arguments.entityType).toBe("account");
+      expect(result.arguments.entityRef).toBe("nova retail");
+    }
+  });
+
+  it("parses 'Tell me about the Summit Freight account' with leading 'the' as INSPECT account", () => {
+    const result = parseDemoCommand("Tell me about the Summit Freight account");
+    expect(result.intent).toBe("INSPECT");
+    if (isInspectPlan(result)) {
+      expect(result.arguments.entityType).toBe("account");
+      expect(result.arguments.entityRef).toBe("summit freight");
+    }
+  });
+
   it("does NOT match 'Tell me about the CRM features' as INSPECT", () => {
     const result = parseDemoCommand("Tell me about the CRM features");
     // Should fall through to UNKNOWN, not match INSPECT account

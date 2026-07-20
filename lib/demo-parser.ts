@@ -346,15 +346,35 @@ export function parseDemoCommand(input: string): PlannerResult {
     }
   }
 
+  // Scenario I: INSPECT account via "the invoice(s) for [NAME]"
+  // Example: "Explain me the invoice for Summit Freight account"
+  // The "invoice" here is the user's billing-related phrasing, not a
+  // specific invoice number; the actual target is the account.
+  const invoiceForAccountMatch = normalized.match(
+    /\b(?:show|explain|tell|display|view|get|list|find|see)\b.*?\b(?:invoice|invoices)\b\s+for\s+(.+?)(?:\s+account)?\s*$/i,
+  );
+  if (invoiceForAccountMatch?.[1]) {
+    const name = invoiceForAccountMatch[1].trim();
+    if (name.length > 0 && name.length < 80) {
+      return {
+        intent: "INSPECT",
+        operation: "inspect_entity",
+        arguments: {
+          entityType: "account",
+          entityRef: name,
+          presentation: "summary",
+        },
+        presentationKey: "account_summary",
+        humanReadable: input.trim(),
+      };
+    }
+  }
+
   // Scenario I: INSPECT account (show/explain/tell me about account)
-  if (
-    /\b(?:show|explain|tell|summarize)\b.+\baccount\b/i.test(normalized)
-  ) {
+  if (/\b(?:show|explain|tell|summarize)\b.+\baccount\b/i.test(normalized)) {
     // Try to extract account name: text after "account for" OR before "account" at end
     let name = "";
-    const afterMatch = normalized.match(
-      /account\s+(?:for\s+)?(.+?)(?:\?|$|\.)/i,
-    );
+    const afterMatch = normalized.match(/account\s+(?:for\s+)?(.+?)(?:\?|$|\.)/i);
     if (afterMatch?.[1] && afterMatch[1].trim().length > 0) {
       name = afterMatch[1].trim();
     } else {
@@ -362,7 +382,14 @@ export function parseDemoCommand(input: string): PlannerResult {
       const beforeMatch = normalized.match(
         /(?:tell|show|explain|summarize)\s+(?:me\s+)?(?:about\s+)?(.+?)\s+account\s*$/i,
       );
-      if (beforeMatch?.[1]) name = beforeMatch[1].trim();
+      if (beforeMatch?.[1]) {
+        // Strip a leading article so "the Summit Freight account" yields
+        // "Summit Freight" rather than "the Summit Freight".
+        name = beforeMatch[1]
+          .trim()
+          .replace(/^the\s+/i, "")
+          .trim();
+      }
     }
     if (name.length > 0 && name.length < 80) {
       return {
