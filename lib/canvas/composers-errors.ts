@@ -1,16 +1,6 @@
 import type { CanvasDocument } from "@/lib/canvas/schema";
 import { t } from "@/locales";
-import { getAppNow } from "@/lib/dates";
-
-let counter = 0;
-function nextId(prefix: string): string {
-  counter += 1;
-  return `${prefix}-${counter}-${Date.now()}`;
-}
-
-function generatedAt(): string {
-  return getAppNow().toISOString();
-}
+import { generatedAt, nextId } from "./composers-shared";
 
 const EXAMPLE_COMMANDS: string[] = [
   "How many invoices are pending?",

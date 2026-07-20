@@ -1,17 +1,8 @@
 import type { CanvasDocument } from "@/lib/canvas/schema";
 import { formatCents } from "@/lib/money";
-import { getAppNow, formatDate, parseDateOnly } from "@/lib/dates";
+import { formatDate, parseDateOnly } from "@/lib/dates";
 import { t } from "@/locales";
-
-function nextId(prefix: string): string {
-  return `${prefix}-${getAppNow()
-    .toISOString()
-    .replace(/[^0-9]/g, "")}`;
-}
-
-function generatedAt(): string {
-  return getAppNow().toISOString();
-}
+import { generatedAt, nextId } from "./composers-shared";
 
 export type InvoiceStatusLiteral = "Draft" | "Pending" | "Overdue" | "Paid";
 

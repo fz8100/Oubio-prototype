@@ -2,16 +2,7 @@ import type { CanvasDocument } from "@/lib/canvas/schema";
 import { formatCents } from "@/lib/money";
 import { getAppNow, formatDate, serializeDateOnly } from "@/lib/dates";
 import { t } from "@/locales";
-
-function nextId(prefix: string): string {
-  return `${prefix}-${getAppNow()
-    .toISOString()
-    .replace(/[^0-9]/g, "")}`;
-}
-
-function generatedAt(): string {
-  return getAppNow().toISOString();
-}
+import { generatedAt, nextId } from "./composers-shared";
 
 function parseDateOnlyForComposer(value: string): Date {
   const parsed = new Date(`${value}T00:00:00.000Z`);
