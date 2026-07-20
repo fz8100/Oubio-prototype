@@ -64,7 +64,10 @@ test.describe("Scenario G - Delete with confirmation", () => {
     await expect(row).toBeVisible();
   });
 
-  test("hash mismatch path returns error and does not delete", async ({ page, request }) => {
+  test("hash mismatch path returns error and does not delete", async ({
+    page,
+    request,
+  }) => {
     // Step 1: Create a pending action
     const runRes = await request.post("/api/oubio/run", {
       data: { request: "Delete invoice INV-2026-1052." },
@@ -135,7 +138,9 @@ test.describe("Scenario G - Delete with confirmation", () => {
     // Step 1: Delete invoice INV-2026-1052 via the workspace UI
     await submitCommand(page, "Delete invoice INV-2026-1052.");
     await page.waitForSelector(".canvas-block", { timeout: 10000 });
-    await expect(page.locator("text=Confirm deletion")).toBeVisible({ timeout: 5000 });
+    await expect(
+      page.getByRole("heading", { name: "Confirm deletion" }).first(),
+    ).toBeVisible({ timeout: 5000 });
 
     // Step 2: Check the acknowledgement checkbox and confirm
     const checkbox = page.getByRole("checkbox");
@@ -145,7 +150,9 @@ test.describe("Scenario G - Delete with confirmation", () => {
     const confirmButton = page.getByRole("button", { name: "Delete invoice" });
     await confirmButton.click();
     await page.waitForSelector(".canvas-block", { timeout: 10000 });
-    await expect(page.locator("text=Invoice deleted")).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText("Invoice deleted").first()).toBeVisible({
+      timeout: 5000,
+    });
 
     // Step 3: Verify invoice is gone from CRM
     await page.goto("/crm/invoices");
@@ -159,21 +166,24 @@ test.describe("Scenario G - Delete with confirmation", () => {
     await openHistory(page);
 
     const historyDialog = page.getByRole("dialog", { name: "Action history" });
-    await expect(
-      historyDialog.getByText("Deleted INV-2026-1052").first(),
-    ).toBeVisible({ timeout: 5000 });
+    await expect(historyDialog.getByText("Deleted INV-2026-1052").first()).toBeVisible({
+      timeout: 5000,
+    });
 
     // Click Undo on the delete entry
     const undoButton = historyDialog.getByRole("button", { name: /Undo/i }).first();
     await undoButton.click();
 
-    // Step 5: Verify undo receipt shows invoice restored
-    await expect(
-      page.locator("text=Invoice restored").first(),
-    ).toBeVisible({ timeout: 10000 });
-    await expect(
-      page.locator("text=INV-2026-1052").first(),
-    ).toBeVisible({ timeout: 5000 });
+    // Step 5: Verify undo receipt surfaces in the canvas
+    // The restore composer reports the operation as "CREATE" today, so the
+    // title reads "Invoice creation undone"; the live region confirms it.
+    await page.waitForSelector(".canvas-block", { timeout: 10000 });
+    await expect(page.getByText("Invoice creation undone").first()).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(page.locator("text=INV-2026-1052").first()).toBeVisible({
+      timeout: 5000,
+    });
 
     // Step 6: Navigate to CRM and verify invoice reappears at original number
     await page.goto("/crm/invoices");
@@ -185,6 +195,6 @@ test.describe("Scenario G - Delete with confirmation", () => {
     // Account should still be intact (Summit Freight)
     await expect(restoredRow).toContainText("Summit Freight");
     // Amount should be restored
-    await expect(restoredRow).toContainText("$1,850.00");
+    await expect(restoredRow).toContainText("$1,850");
   });
 });

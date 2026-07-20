@@ -682,7 +682,11 @@ DeepSeek V4 Flash: append observations, blockers, or out-of-scope findings below
 
 **Codex note (2026-07-20, before DeepSeek starts):** Task P2-6 in `bugs/sprint-10-13-review.md` should be re-interpreted: instead of removing `logo.svg.txt`, the correct follow-up is the work already done in commit `d352183+` — move the SVG content to `public/oubio-logo.svg` and render it via `components/brand/OubioLogo.tsx`. Update the review file's P2-6 entry accordingly.
 
----
+**DeepSeek note (2026-07-20, D2):** The `.tmp-*.log` pattern was added to `.gitignore` and the 4 log files deleted from disk, but the change was absorbed into an external commit (`7753164`) that bundled it with other pre-existing working-tree changes. No standalone D2-compliant commit exists on `origin/main`. The technical goal is met; the commit-discipline gap (no `D2:` prefix, bundled) should be reviewed by Codex.
+
+**DeepSeek note (2026-07-20, D3):** `npx prettier --write` was run on the 3 target files. The drift was purely CRLF/LF line-ending (Git `core.autocrlf=true`). All 3 files now pass `format:check`. No substantive diff exists between HEAD and working tree, so no commit was needed.
+
+**DeepSeek note (2026-07-20, D4–D10):** All remaining tasks completed. D10 evaluated as N/A (covered by D9 case 4). See stop-and-report below.
 
 ## 5. Stop-and-report gate (mandatory after every task)
 
