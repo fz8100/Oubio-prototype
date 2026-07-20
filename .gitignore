@@ -35,6 +35,7 @@ next-env.d.ts
 
 # Logs and operating-system files
 *.log
+.tmp-*.log
 .DS_Store
 Thumbs.db
 

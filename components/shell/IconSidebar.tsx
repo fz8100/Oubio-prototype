@@ -7,6 +7,7 @@ import { LayoutDashboard, Building2, Receipt, Settings } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { Button } from "@/components/ui/Button";
 import { OubioLogo } from "@/components/brand/OubioLogo";
+import { NorthstarCrmLogo } from "@/components/brand/NorthstarCrmLogo";
 import { t } from "@/locales";
 
 const NAV_ITEMS = [
@@ -46,12 +47,10 @@ export function IconSidebar() {
       aria-label={t("navigation.primary")}
     >
       <div
-        className="mt-3 flex h-9 items-center justify-center px-1"
+        className="mt-3 flex h-10 w-10 items-center justify-center"
         aria-label={t("common.crmName")}
       >
-        <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-text-tertiary">
-          {t("common.crmShortName")}
-        </span>
+        <NorthstarCrmLogo size={32} title={t("common.crmName")} />
       </div>
 
       <div className="mt-6 flex flex-1 flex-col items-center gap-5">
