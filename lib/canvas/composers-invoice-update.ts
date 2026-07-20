@@ -36,7 +36,6 @@ export interface InvoiceUpdateReceiptData {
     version: number;
   };
   actionLogId: string;
-  command: string;
   noChange?: boolean;
   issuedAtDisplay?: string;
   dueAtDisplay?: string;
@@ -67,7 +66,6 @@ export function composeInvoiceUpdateReceiptSurface(
     dueAtDisplay,
     executedAt,
   } = data;
-  void data.command;
 
   const changeFields: Array<{ label: string; before: string; after: string }> = [];
 

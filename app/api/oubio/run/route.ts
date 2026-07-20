@@ -181,7 +181,6 @@ export async function POST(request: NextRequest) {
           },
           before: result.before,
           actionLogId: result.actionLogId,
-          command: plan.humanReadable,
           noChange: result.noChange,
           issuedAtDisplay: formatDate(result.invoice.issuedAt),
           dueAtDisplay: formatDate(result.invoice.dueAt),

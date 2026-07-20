@@ -95,7 +95,6 @@ async function rebuildSurface(entry: ActionLogListEntry) {
       },
       before: entry.before ?? entry.after,
       actionLogId: entry.id,
-      command: entry.command,
       noChange: entry.before?.status === entry.after.status,
       issuedAtDisplay: formatDate(parseDateValue(entry.after.issuedAt)),
       dueAtDisplay: formatDate(parseDateValue(entry.after.dueAt)),
