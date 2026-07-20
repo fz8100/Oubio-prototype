@@ -14,8 +14,6 @@ describe("Landing page", () => {
     render(<HomePage />);
     const overview = screen.getByRole("button", { name: /overview/i });
     expect(overview).toBeDisabled();
-    expect(overview).toHaveAccessibleName(
-      /overview is not available in this prototype/i,
-    );
+    expect(overview).toHaveAccessibleName(/overview is not available in this prototype/i);
   });
 });

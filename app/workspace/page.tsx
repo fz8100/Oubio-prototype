@@ -11,7 +11,12 @@ import { canvasDocumentSchema, type CanvasDocument } from "@/lib/canvas/schema";
 import type { CanvasBlock } from "@/lib/canvas/blocks";
 import { apiRequest } from "@/lib/api-client";
 import { invoiceFormDataSchema } from "@/app/api/oubio/forms/invoice/schema";
-import { saveCanvasReference, clearCanvasReference, saveLastCommand, loadLastCommand } from "@/lib/canvas/persistence";
+import {
+  saveCanvasReference,
+  clearCanvasReference,
+  saveLastCommand,
+  loadLastCommand,
+} from "@/lib/canvas/persistence";
 import { useCanvasRestoration } from "@/hooks/use-canvas-restoration";
 import { parseCents } from "@/lib/money";
 import { markOubioCachesDirty } from "@/lib/oubio-cache";

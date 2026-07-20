@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { composeInvoiceDetailSurface, composeAccountSummarySurface } from "@/lib/canvas/composers-inspect";
+import {
+  composeInvoiceDetailSurface,
+  composeAccountSummarySurface,
+} from "@/lib/canvas/composers-inspect";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
 import type { InvoiceRow } from "@/lib/queries/invoices";
 import type { AccountRow } from "@/lib/queries/accounts";
@@ -89,9 +92,7 @@ describe("composeInvoiceDetailSurface", () => {
     expect(table).toBeDefined();
     if (table?.type === "data_table") {
       expect(table.rows).toHaveLength(5);
-      const rowKeys = table.rows.map(
-        (r) => (r as Record<string, unknown>)["field"],
-      );
+      const rowKeys = table.rows.map((r) => (r as Record<string, unknown>)["field"]);
       expect(rowKeys).toContain("Invoice #");
       expect(rowKeys).toContain("Account");
     }
@@ -108,9 +109,7 @@ describe("composeInvoiceDetailSurface", () => {
   });
 
   it("shows positive semantic for Paid status", () => {
-    const doc = expectValidCanvas(
-      composeInvoiceDetailSurface(mockPaidInvoice),
-    );
+    const doc = expectValidCanvas(composeInvoiceDetailSurface(mockPaidInvoice));
     const grid = doc.blocks.find((b) => b.type === "metric_grid");
     if (grid?.type === "metric_grid") {
       const statusMetric = grid.metrics.find((m) => m.label === "Status");
@@ -119,9 +118,7 @@ describe("composeInvoiceDetailSurface", () => {
   });
 
   it("shows danger semantic for Overdue status", () => {
-    const doc = expectValidCanvas(
-      composeInvoiceDetailSurface(mockOverdueInvoice),
-    );
+    const doc = expectValidCanvas(composeInvoiceDetailSurface(mockOverdueInvoice));
     const grid = doc.blocks.find((b) => b.type === "metric_grid");
     if (grid?.type === "metric_grid") {
       const statusMetric = grid.metrics.find((m) => m.label === "Status");
@@ -130,9 +127,7 @@ describe("composeInvoiceDetailSurface", () => {
   });
 
   it("shows info semantic for Draft status", () => {
-    const doc = expectValidCanvas(
-      composeInvoiceDetailSurface(mockDraftInvoice),
-    );
+    const doc = expectValidCanvas(composeInvoiceDetailSurface(mockDraftInvoice));
     const grid = doc.blocks.find((b) => b.type === "metric_grid");
     if (grid?.type === "metric_grid") {
       const statusMetric = grid.metrics.find((m) => m.label === "Status");
@@ -144,20 +139,14 @@ describe("composeInvoiceDetailSurface", () => {
 describe("composeAccountSummarySurface", () => {
   it("produces a valid canvas document", () => {
     const doc = expectValidCanvas(
-      composeAccountSummarySurface(mockAccount, [
-        mockInvoice,
-        mockOverdueInvoice,
-      ]),
+      composeAccountSummarySurface(mockAccount, [mockInvoice, mockOverdueInvoice]),
     );
     expect(doc.status).toBe("READY");
   });
 
   it("renders metric_grid with MRR, pending, overdue", () => {
     const doc = expectValidCanvas(
-      composeAccountSummarySurface(mockAccount, [
-        mockInvoice,
-        mockOverdueInvoice,
-      ]),
+      composeAccountSummarySurface(mockAccount, [mockInvoice, mockOverdueInvoice]),
     );
     const grid = doc.blocks.find((b) => b.type === "metric_grid");
     expect(grid).toBeDefined();
@@ -171,16 +160,12 @@ describe("composeAccountSummarySurface", () => {
   });
 
   it("shows account name as title", () => {
-    const doc = expectValidCanvas(
-      composeAccountSummarySurface(mockAccount, []),
-    );
+    const doc = expectValidCanvas(composeAccountSummarySurface(mockAccount, []));
     expect(doc.title).toBe("Acme Robotics");
   });
 
   it("shows owner, plan, status in subtitle", () => {
-    const doc = expectValidCanvas(
-      composeAccountSummarySurface(mockAccount, []),
-    );
+    const doc = expectValidCanvas(composeAccountSummarySurface(mockAccount, []));
     expect(doc.subtitle).toContain("Sarah Chen");
     expect(doc.subtitle).toContain("Enterprise");
     expect(doc.subtitle).toContain("Active");
@@ -188,9 +173,7 @@ describe("composeAccountSummarySurface", () => {
 
   it("renders related invoices table", () => {
     const invoices = [mockInvoice, mockOverdueInvoice, mockPaidInvoice];
-    const doc = expectValidCanvas(
-      composeAccountSummarySurface(mockAccount, invoices),
-    );
+    const doc = expectValidCanvas(composeAccountSummarySurface(mockAccount, invoices));
     const table = doc.blocks.find((b) => b.type === "data_table");
     expect(table).toBeDefined();
     if (table?.type === "data_table") {
@@ -200,9 +183,7 @@ describe("composeAccountSummarySurface", () => {
 
   it("shows total outstanding footer when there are invoices", () => {
     const invoices = [mockInvoice, mockPaidInvoice];
-    const doc = expectValidCanvas(
-      composeAccountSummarySurface(mockAccount, invoices),
-    );
+    const doc = expectValidCanvas(composeAccountSummarySurface(mockAccount, invoices));
     const table = doc.blocks.find((b) => b.type === "data_table");
     if (table?.type === "data_table") {
       expect(table.footer).toBeDefined();
@@ -211,9 +192,7 @@ describe("composeAccountSummarySurface", () => {
   });
 
   it("does NOT show footer when there are no invoices", () => {
-    const doc = expectValidCanvas(
-      composeAccountSummarySurface(mockAccount, []),
-    );
+    const doc = expectValidCanvas(composeAccountSummarySurface(mockAccount, []));
     const table = doc.blocks.find((b) => b.type === "data_table");
     if (table?.type === "data_table") {
       expect(table.footer).toBeUndefined();
@@ -222,17 +201,11 @@ describe("composeAccountSummarySurface", () => {
 
   it("correctly counts pending and overdue separately", () => {
     const invoices = [mockInvoice, mockOverdueInvoice, mockPaidInvoice];
-    const doc = expectValidCanvas(
-      composeAccountSummarySurface(mockAccount, invoices),
-    );
+    const doc = expectValidCanvas(composeAccountSummarySurface(mockAccount, invoices));
     const grid = doc.blocks.find((b) => b.type === "metric_grid");
     if (grid?.type === "metric_grid") {
-      const pendingMetric = grid.metrics.find(
-        (m) => m.label === "Pending invoices",
-      );
-      const overdueMetric = grid.metrics.find(
-        (m) => m.label === "Overdue invoices",
-      );
+      const pendingMetric = grid.metrics.find((m) => m.label === "Pending invoices");
+      const overdueMetric = grid.metrics.find((m) => m.label === "Overdue invoices");
       // 1 Pending (mockInvoice), 1 Overdue (mockOverdueInvoice)
       expect(pendingMetric?.value).toContain("1 /");
       expect(overdueMetric?.value).toContain("1 /");
@@ -245,9 +218,7 @@ describe("composeAccountSummarySurface", () => {
     );
     const grid = doc.blocks.find((b) => b.type === "metric_grid");
     if (grid?.type === "metric_grid") {
-      const overdueMetric = grid.metrics.find(
-        (m) => m.label === "Overdue invoices",
-      );
+      const overdueMetric = grid.metrics.find((m) => m.label === "Overdue invoices");
       expect(overdueMetric?.semantic).toBe("positive");
     }
   });
