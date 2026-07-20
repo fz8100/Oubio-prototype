@@ -16,6 +16,7 @@ export function OubioLogo({ size = 28, className, title = "Oubio" }: OubioLogoPr
       className={className}
       role={title ? "img" : "presentation"}
       aria-label={title}
+      style={{ background: "transparent", display: "block" }}
     >
       <defs>
         <clipPath id="oubio-ring-clip" clipPathUnits="userSpaceOnUse">

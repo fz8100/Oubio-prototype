@@ -27,7 +27,7 @@ const NAV_ITEMS = [
   },
   {
     href: "/workspace" as const,
-    icon: <OubioLogo size={22} title={t("navigation.workspace")} />,
+    icon: <OubioLogo size={28} title={t("navigation.workspace")} />,
     label: "navigation.workspace" as const,
   },
 ];
@@ -45,7 +45,14 @@ export function IconSidebar() {
       className="flex w-[72px] shrink-0 flex-col items-center border-r border-border bg-surface py-3"
       aria-label={t("navigation.primary")}
     >
-      <div className="mt-6" aria-hidden="true" />
+      <div
+        className="mt-3 flex h-9 items-center justify-center px-1"
+        aria-label={t("common.crmName")}
+      >
+        <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-text-tertiary">
+          {t("common.crmShortName")}
+        </span>
+      </div>
 
       <div className="mt-6 flex flex-1 flex-col items-center gap-5">
         {NAV_ITEMS.map((item) => {

@@ -5,6 +5,7 @@ import { Typography } from "@/components/ui/Typography";
 import { ListOrdered, BarChart3, FilePlus, ShieldCheck } from "lucide-react";
 import type { CanvasBlock } from "@/lib/canvas/blocks";
 import { Button } from "@/components/ui/Button";
+import { OubioLogo } from "@/components/brand/OubioLogo";
 
 interface Props {
   block: Extract<CanvasBlock, { type: "empty_state" }>;
@@ -22,8 +23,8 @@ const iconMap: Record<string, React.ReactNode> = {
 export function EmptyStateSurface({ block, onTaskClick, disabled }: Props) {
   return (
     <div className="flex flex-col items-center py-12 text-center">
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft">
-        <span className="text-xl font-bold text-accent">O</span>
+      <div className="mb-4 flex h-12 w-12 items-center justify-center">
+        <OubioLogo size={44} title="Oubio" />
       </div>
       <Typography variant="card-title" className="mb-2">
         {block.title}
