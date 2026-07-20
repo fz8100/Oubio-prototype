@@ -6,5 +6,7 @@
   "settings": "Settings",
   "openCrm": "Open CRM",
   "history": "History",
-  "sidebarTooltip": "Navigate to {{page}}"
+  "primary": "Primary navigation",
+  "sidebarTooltip": "Navigate to {{page}}",
+  "settingsUnavailable": "Settings — not available in demo"
 }

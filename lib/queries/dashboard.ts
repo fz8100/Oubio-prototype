@@ -99,10 +99,15 @@ export interface DashboardData {
   recentInvoices: Array<{
     id: string;
     invoiceNumber: string;
+    accountId: string;
     accountName: string;
+    description: string;
     amountCents: number;
     status: string;
+    issuedAt: Date;
     dueAt: Date;
+    version: number;
+    createdAt: Date;
     updatedAt: Date;
   }>;
   attentionAccounts: Array<{
@@ -120,7 +125,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     prisma.account.findMany(),
     prisma.invoice.findMany({
       include: { account: { select: { name: true } } },
-      orderBy: { updatedAt: "desc" },
+      orderBy: [{ updatedAt: "desc" }, { invoiceNumber: "desc" }],
       take: 8,
     }),
     prisma.invoice.findMany({
@@ -148,6 +153,15 @@ export async function getDashboardData(): Promise<DashboardData> {
         : null;
     })
     .filter((a): a is NonNullable<typeof a> => a !== null)
+    .sort((left, right) => {
+      const statusDifference =
+        Number(right.status === "At Risk") - Number(left.status === "At Risk");
+      if (statusDifference !== 0) return statusDifference;
+      const amountDifference = right.outstandingAmountCents - left.outstandingAmountCents;
+      if (amountDifference !== 0) return amountDifference;
+      const nameDifference = left.name.localeCompare(right.name);
+      return nameDifference !== 0 ? nameDifference : left.id.localeCompare(right.id);
+    })
     .slice(0, 4);
 
   return {
@@ -155,10 +169,15 @@ export async function getDashboardData(): Promise<DashboardData> {
     recentInvoices: recentInvoices.map((inv) => ({
       id: inv.id,
       invoiceNumber: inv.invoiceNumber,
+      accountId: inv.accountId,
       accountName: inv.account.name,
+      description: inv.description,
       amountCents: inv.amountCents,
       status: inv.status,
+      issuedAt: inv.issuedAt,
       dueAt: inv.dueAt,
+      version: inv.version,
+      createdAt: inv.createdAt,
       updatedAt: inv.updatedAt,
     })),
     attentionAccounts,

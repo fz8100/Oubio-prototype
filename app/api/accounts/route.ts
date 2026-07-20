@@ -1,17 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { listAccounts, accountFilterSchema } from "@/lib/queries/accounts";
 import { ok, toHttpError, validationError } from "@/lib/errors";
+import { parseSearchParams } from "@/lib/http/request-validation";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const rawFilter: Record<string, string> = {};
-    const status = searchParams.get("status");
-    const search = searchParams.get("search");
-    const sortBy = searchParams.get("sortBy");
-    if (status) rawFilter.status = status;
-    if (search) rawFilter.search = search;
-    if (sortBy) rawFilter.sortBy = sortBy;
+    const rawFilter = parseSearchParams(searchParams);
 
     const parsed = accountFilterSchema.safeParse(rawFilter);
     if (!parsed.success) {

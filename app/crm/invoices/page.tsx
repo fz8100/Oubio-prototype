@@ -1,14 +1,25 @@
 "use client";
 
-import React, { useState, useCallback, useMemo, Suspense } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Typography } from "@/components/ui/Typography";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { ToastContainer, type ToastData } from "@/components/ui/Toast";
 import { SearchField } from "@/components/shell/SearchField";
 import { InvoicesTable } from "@/components/crm/invoices/InvoicesTable";
 import { EditInvoiceDialog } from "@/components/crm/invoices/EditInvoiceDialog";
 import { useInvoices, useUpdateInvoice } from "@/hooks/useInvoices";
 import { useAccounts } from "@/hooks/useAccounts";
+import { apiGet } from "@/lib/api-client";
+import { invoiceRowSchema } from "@/lib/api-schemas";
 import { formatCentsCompact, sumCents } from "@/lib/money";
 import { t } from "@/locales";
 import type { InvoiceRow } from "@/lib/queries/invoices";
@@ -20,21 +31,47 @@ const STATUS_CHIPS = [
   { key: "Pending", label: t("invoices.filterPending") },
   { key: "Overdue", label: t("invoices.filterOverdue") },
   { key: "Paid", label: t("invoices.filterPaid") },
-];
+] as const;
+const VALID_STATUSES = new Set<string>(STATUS_CHIPS.map((item) => item.key));
 
 function InvoicesPageContent() {
   const searchParams = useSearchParams();
+  const pathname = usePathname();
   const router = useRouter();
-  const urlStatus = searchParams.get("status") ?? "";
+  const requestedStatus = searchParams.get("status") ?? "";
+  const statusFilter = VALID_STATUSES.has(requestedStatus) ? requestedStatus : "";
+  const search = searchParams.get("search") ?? "";
+  const normalizedSearch = search.trim().replace(/\s+/g, " ");
+  const dateFrom = searchParams.get("from") ?? "";
+  const dateTo = searchParams.get("to") ?? "";
 
-  const [statusFilter, setStatusFilter] = useState(
-    ["Draft", "Pending", "Overdue", "Paid"].includes(urlStatus) ? urlStatus : "",
-  );
-  const [search, setSearch] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
   const [editingInvoice, setEditingInvoice] = useState<InvoiceRow | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [toasts, setToasts] = useState<ToastData[]>([]);
+  const editTriggerRef = useRef<HTMLElement | null>(null);
+
+  const updateUrl = useCallback(
+    (updates: Record<string, string>) => {
+      const next = new URLSearchParams(searchParams.toString());
+      for (const [key, value] of Object.entries(updates)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+      if (!VALID_STATUSES.has(next.get("status") ?? "")) next.delete("status");
+      const query = next.toString();
+      router.push(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    },
+    [pathname, router, searchParams],
+  );
+
+  useEffect(() => {
+    if (requestedStatus && !VALID_STATUSES.has(requestedStatus)) {
+      const next = new URLSearchParams(searchParams.toString());
+      next.delete("status");
+      const query = next.toString();
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    }
+  }, [pathname, requestedStatus, router, searchParams]);
 
   const {
     data: invoices,
@@ -43,32 +80,42 @@ function InvoicesPageContent() {
     refetch,
   } = useInvoices({
     status: statusFilter || undefined,
-    search: search || undefined,
+    search: normalizedSearch || undefined,
     dateFrom: dateFrom || undefined,
     dateTo: dateTo || undefined,
   });
-
   const { data: accounts } = useAccounts({});
   const updateMutation = useUpdateInvoice();
 
-  const handleEdit = useCallback((inv: InvoiceRow) => {
-    setEditingInvoice(inv);
+  const handleEdit = useCallback((invoice: InvoiceRow) => {
+    if (document.activeElement instanceof HTMLElement) {
+      editTriggerRef.current = document.activeElement;
+    }
+    setEditingInvoice(invoice);
     setDialogOpen(true);
   }, []);
 
   const handleSave = useCallback(
     async (id: string, payload: InvoiceUpdatePayload) => {
       await updateMutation.mutateAsync({ id, data: payload });
+      setToasts([
+        {
+          id: "invoice-updated",
+          message: t("invoices.saveSuccess"),
+          variant: "success",
+        },
+      ]);
     },
     [updateMutation],
   );
 
-  // Sync URL status param to filter state on navigation
-  React.useEffect(() => {
-    if (["Draft", "Pending", "Overdue", "Paid"].includes(urlStatus)) {
-      setStatusFilter(urlStatus);
-    }
-  }, [urlStatus]);
+  const handleReload = useCallback(async (id: string) => {
+    const invoice = await apiGet(
+      `/api/invoices/${encodeURIComponent(id)}`,
+      invoiceRowSchema,
+    );
+    setEditingInvoice(invoice);
+  }, []);
 
   const handleClose = useCallback(() => {
     setDialogOpen(false);
@@ -76,11 +123,10 @@ function InvoicesPageContent() {
   }, []);
 
   const amountSummary = useMemo(() => {
-    if (!invoices || invoices.length === 0) return "";
-    const total = sumCents(invoices.map((i) => i.amountCents));
+    if (!invoices?.length) return "";
     return t("invoices.filterSummary", {
       count: invoices.length,
-      total: formatCentsCompact(total),
+      total: formatCentsCompact(sumCents(invoices.map((invoice) => invoice.amountCents))),
     });
   }, [invoices]);
 
@@ -91,7 +137,7 @@ function InvoicesPageContent() {
           {t("common.error")}
         </Typography>
         <Typography variant="body-small" className="mb-4">
-          {(error as Error).message}
+          {error.message}
         </Typography>
         <Button variant="primary" size="sm" onClick={() => refetch()}>
           {t("common.retry")}
@@ -100,119 +146,102 @@ function InvoicesPageContent() {
     );
   }
 
-  const clearFilters = () => {
-    setStatusFilter("");
-    setSearch("");
-    setDateFrom("");
-    setDateTo("");
-  };
+  const hasFilters = Boolean(statusFilter || normalizedSearch || dateFrom || dateTo);
 
   return (
     <div>
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <Typography variant="page-title">{t("invoices.title")}</Typography>
-          <Typography variant="body-small" className="mt-1">
-            {t("invoices.invoiceCount", { count: invoices?.length ?? 0 })}
-          </Typography>
-        </div>
+      <div className="mb-6">
+        <Typography variant="page-title">{t("invoices.title")}</Typography>
+        <Typography variant="body-small" className="mt-1">
+          {t("invoices.invoiceCount", { count: invoices?.length ?? 0 })}
+        </Typography>
       </div>
 
-      {/* Search + date filters */}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <SearchField
           placeholder={t("invoices.searchPlaceholder")}
           value={search}
-          onChange={setSearch}
-          className="w-full sm:w-64"
+          onChange={(value) => updateUrl({ search: value })}
+          className="w-full lg:w-72"
         />
-        <div className="flex items-center gap-2">
-          <input
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Input
             type="date"
+            label={t("invoices.dateFilterFrom")}
             value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className="focus:ring-accent/50 rounded-md border border-border bg-surface px-3 py-2 text-[13px] text-text-primary focus:outline-none focus:ring-2"
-            aria-label={t("invoices.dateFilter")}
+            onChange={(event) => updateUrl({ from: event.target.value })}
           />
-          <span className="text-text-tertiary">—</span>
-          <input
+          <Input
             type="date"
+            label={t("invoices.dateFilterTo")}
             value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            className="focus:ring-accent/50 rounded-md border border-border bg-surface px-3 py-2 text-[13px] text-text-primary focus:outline-none focus:ring-2"
-            aria-label={t("invoices.dateFilter")}
+            min={dateFrom || undefined}
+            onChange={(event) => updateUrl({ to: event.target.value })}
           />
-          {(dateFrom || dateTo) && (
-            <button
-              onClick={() => {
-                setDateFrom("");
-                setDateTo("");
-              }}
-              className="text-[13px] text-text-tertiary underline hover:text-text-primary"
-            >
-              {t("common.clear")}
-            </button>
-          )}
         </div>
       </div>
 
-      {/* Status chips */}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div
+        className="mb-4 flex flex-wrap items-center gap-2"
+        role="group"
+        aria-label={t("invoices.statusFilterLabel")}
+      >
         {STATUS_CHIPS.map((chip) => {
           const isActive = statusFilter === chip.key;
           return (
-            <button
+            <Button
               key={chip.key}
-              onClick={() => {
-                setStatusFilter(chip.key);
-                router.replace("/crm/invoices");
-              }}
-              className={`focus-visible:ring-accent/50 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 ${
-                isActive
-                  ? "bg-accent text-white"
-                  : "bg-surface text-text-secondary hover:bg-surface-subtle hover:text-text-primary"
-              }`}
-              aria-pressed={isActive ? true : undefined}
+              variant={isActive ? "primary" : "secondary"}
+              size="sm"
+              className="rounded-full"
+              onClick={() => updateUrl({ status: chip.key })}
+              aria-pressed={isActive}
             >
               {chip.label}
-            </button>
+            </Button>
           );
         })}
-        {(statusFilter || search || dateFrom || dateTo) && (
-          <button
-            onClick={clearFilters}
-            className="text-[13px] font-medium text-text-tertiary underline hover:text-text-primary"
+        {hasFilters && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => updateUrl({ status: "", search: "", from: "", to: "" })}
           >
             {t("common.clearFilters")}
-          </button>
+          </Button>
         )}
       </div>
 
-      {/* Amount summary */}
-      {invoices && invoices.length > 0 && (
+      {amountSummary && (
         <Typography variant="body-small" className="mb-3">
           {amountSummary}
         </Typography>
       )}
 
-      {/* Table */}
       {isLoading ? (
-        <div className="animate-pulse space-y-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-12 rounded-lg bg-surface-subtle" />
+        <div className="animate-pulse space-y-3" aria-label={t("invoices.loading")}>
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div key={index} className="h-12 rounded-lg bg-surface-subtle" />
           ))}
         </div>
       ) : (
         <InvoicesTable invoices={invoices ?? []} onEdit={handleEdit} />
       )}
 
-      {/* Edit dialog */}
       <EditInvoiceDialog
         invoice={editingInvoice}
         accounts={accounts ?? []}
         open={dialogOpen}
         onClose={handleClose}
         onSave={handleSave}
+        onReload={handleReload}
+        restoreFocusRef={editTriggerRef}
+      />
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={(id) =>
+          setToasts((current) => current.filter((toast) => toast.id !== id))
+        }
       />
     </div>
   );
@@ -222,8 +251,10 @@ export default function CrmInvoicesPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex items-center justify-center py-24">
-          <Typography variant="body-small">{t("common.loading")}</Typography>
+        <div className="animate-pulse space-y-3" aria-label={t("invoices.loading")}>
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div key={index} className="h-12 rounded-lg bg-surface-subtle" />
+          ))}
         </div>
       }
     >

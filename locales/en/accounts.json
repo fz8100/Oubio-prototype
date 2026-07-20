@@ -1,6 +1,6 @@
 {
   "title": "Accounts",
-  "searchPlaceholder": "Search accounts…",
+  "searchPlaceholder": "Search accounts...",
   "filterAll": "All",
   "filterActive": "Active",
   "filterAtRisk": "At Risk",
@@ -19,5 +19,22 @@
   "accountCount": "{{count}} accounts",
   "noAccounts": "No accounts found.",
   "saveChanges": "Save changes",
-  "cancel": "Cancel"
+  "saveSuccess": "Account saved successfully.",
+  "cancel": "Cancel",
+  "sortLabel": "Sort accounts",
+  "sortNameAsc": "Name (A-Z)",
+  "sortNameDesc": "Name (Z-A)",
+  "sortMrrDesc": "MRR (High-Low)",
+  "sortMrrAsc": "MRR (Low-High)",
+  "statusFilterLabel": "Filter accounts by status",
+  "loading": "Loading accounts",
+  "planStarter": "Starter",
+  "planGrowth": "Growth",
+  "planScale": "Scale",
+  "validationRequired": "Required",
+  "validationEmail": "Enter a valid email address",
+  "validationMrr": "Enter a valid non-negative dollar amount",
+  "mrrHelp": "Enter a dollar amount, for example 12500",
+  "unexpectedSaveError": "An unexpected error occurred while saving.",
+  "reloadRecord": "Reload record"
 }

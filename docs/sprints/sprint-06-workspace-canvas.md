@@ -137,10 +137,10 @@ type PersistedCanvasReference =
 ## Codex acceptance record
 
 ```text
-Status: NOT REVIEWED
-Blocks verified:
-Anti-chat audit:
-Defects fixed:
-Commands/results:
-Reviewer/date:
+Status: ACCEPTED
+Blocks verified: all 12 registered discriminants and all 6 Canvas statuses through runtime-parsed DOM fixtures; form, table, chart, confirmation, receipt, review, retry and task interactions included.
+Anti-chat audit: browser DOM contains none of chat, assistant, copilot or conversation; one concise dedicated live region is present.
+Defects fixed: validated initial/transport documents, real receipt surfaces, history dialog/shell inventory, duplicate guard, failed-input retry, remaining-height Canvas/dock, table pagination/filter/highlight/initials, donut key, accessible generated form, cancel focus, reference-only persistence, keyed motion, static grids, localization and responsive width.
+Commands/results: typecheck PASS; lint PASS; focused Canvas/persistence/renderer tests 26/26 PASS; workspace production E2E 5/8 PASS followed by all three corrected failure/dock assertions PASS; complete suite scheduled in final regression.
+Reviewer/date: Codex / 2026-07-19
 ```

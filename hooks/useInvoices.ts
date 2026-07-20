@@ -1,8 +1,9 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiGet } from "@/lib/api-client";
+import { apiGet, apiRequest } from "@/lib/api-client";
 import type { InvoiceRow } from "@/lib/queries/invoices";
+import { invoiceRowSchema, invoiceRowsSchema } from "@/lib/api-schemas";
 
 export interface InvoiceUpdatePayload {
   accountId: string;
@@ -30,7 +31,7 @@ export function useInvoices(
 
   return useQuery<InvoiceRow[]>({
     queryKey: ["invoices", params],
-    queryFn: () => apiGet<InvoiceRow[]>(`/api/invoices?${sp.toString()}`),
+    queryFn: () => apiGet(`/api/invoices?${sp.toString()}`, invoiceRowsSchema),
     staleTime: 15_000,
   });
 }
@@ -39,21 +40,16 @@ export function useUpdateInvoice() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: InvoiceUpdatePayload }) => {
-      const res = await fetch(`/api/invoices/${id}`, {
+    mutationFn: ({ id, data }: { id: string; data: InvoiceUpdatePayload }) =>
+      apiRequest(`/api/invoices/${encodeURIComponent(id)}`, invoiceRowSchema, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
-      });
-      const json = await res.json();
-      if (!json.ok) {
-        throw new Error(json.error?.message ?? "Update failed");
-      }
-      return json.data;
-    },
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts"] });
     },
   });
 }

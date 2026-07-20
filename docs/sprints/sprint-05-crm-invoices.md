@@ -107,10 +107,10 @@ After Sprint 09 later marks 1047 Paid:
 ## Codex acceptance record
 
 ```text
-Status: NOT REVIEWED
-Requirements checked:
-Scenario F evidence:
-Defects fixed:
-Commands/results:
-Reviewer/date:
+Status: ACCEPTED
+Requirements checked: S05-001 through S05-007, exact table/modal fields, date-only behavior, strict PATCH concurrency, cache consistency, states, keyboard and responsive gates.
+Scenario F evidence: integration fixture simulates the Oubio Paid action at version 2, performs the manual $11,250 edit at expectedVersion 2, verifies version 3, blocks stale replay, and preserves one ActionLog; browser flow verifies the visible Paid/$11,250 state and all dependent CRM caches.
+Defects fixed: shared dashboard/list dialog, accountId identity, strict runtime envelopes, real date and relationship validation, exact money parsing, canonical URL/history filters, typed conflict reload, localized shared controls, toast/focus restoration, stable sorting and full cache invalidation.
+Commands/results: typecheck PASS; lint PASS; focused API/query tests 59/59 PASS; invoice production E2E 8/9 PASS followed by corrected history synchronization test PASS; complete suite scheduled again in final regression.
+Reviewer/date: Codex / 2026-07-19
 ```

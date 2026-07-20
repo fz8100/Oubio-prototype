@@ -2,14 +2,107 @@ import type { CanvasDocument } from "@/lib/canvas/schema";
 import type { DashboardMetrics } from "@/lib/queries/dashboard";
 import type { InvoiceRow } from "@/lib/queries/invoices";
 import { formatCentsCompact } from "@/lib/money";
+import { getAppNow } from "@/lib/dates";
+import { t } from "@/locales";
+import { generatedAt, nextId } from "./composers-shared";
 
-let docIdCounter = 0;
-function nextId(prefix = "doc"): string {
-  docIdCounter++;
-  return `${prefix}-${Date.now()}-${docIdCounter}`;
+export {
+  composeInvoiceCreateFormSurface,
+  composeInvoiceCreateReceiptSurface,
+  type InvoiceCreateFormOptions,
+  type InvoiceCreateFormPrefill,
+  type InvoiceCreateReceiptData,
+} from "./composers-invoice-create";
+
+export {
+  composeInvoiceUpdateReceiptSurface,
+  type InvoiceUpdateReceiptData,
+  type InvoiceStatusLiteral,
+} from "./composers-invoice-update";
+
+export { composeInvoiceComparisonSurface } from "./composers-comparison";
+
+function currentMonthLabel(): string {
+  return getAppNow().toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
-// ── Scenario A — Pending Invoice Surface ──
+export function composeDashboardSurface(
+  metrics: DashboardMetrics,
+  recent: InvoiceRow[],
+): CanvasDocument {
+  const month = currentMonthLabel();
+  return {
+    id: nextId("dashboard"),
+    requestLabel: t("canvas.dashboardRequest"),
+    title: t("canvas.dashboardTitle", { month }),
+    subtitle: t("canvas.dashboardSubtitle", { month }),
+    status: "READY",
+    generatedAt: generatedAt(),
+    blocks: [
+      {
+        type: "metric_grid",
+        id: "dashboard-metrics",
+        columns: 4,
+        metrics: [
+          {
+            label: t("canvas.metricOutstanding"),
+            value: formatCentsCompact(metrics.outstandingAmountCents),
+            icon: "dollar",
+            semantic: metrics.outstandingAmountCents > 0 ? "neutral" : "positive",
+          },
+          {
+            label: t("canvas.metricOverdue"),
+            value: `${metrics.overdueCount} / ${formatCentsCompact(metrics.overdueAmountCents)}`,
+            icon: "invoice",
+            semantic: metrics.overdueCount > 0 ? "danger" : "positive",
+          },
+          {
+            label: t("canvas.metricPaidThisMonth"),
+            value: formatCentsCompact(metrics.paidAmountCents),
+            icon: "trend",
+            semantic: "positive",
+          },
+          {
+            label: t("canvas.metricActiveAccounts"),
+            value: `${metrics.activeAccounts}`,
+            icon: "account",
+            semantic: "neutral",
+          },
+        ],
+      },
+      {
+        type: "data_table",
+        id: "dashboard-recent",
+        title: t("canvas.recentInvoices"),
+        columns: [
+          { key: "invoiceNumber", label: t("canvas.invoiceNumber") },
+          { key: "accountName", label: t("canvas.account") },
+          { key: "status", label: t("canvas.statusColumn"), format: "status" },
+          {
+            key: "amountCents",
+            label: t("canvas.amount"),
+            align: "right",
+            format: "currency",
+          },
+          { key: "dueAt", label: t("canvas.dueDate"), format: "date" },
+        ],
+        rows: recent.map((row) => ({
+          id: row.id,
+          invoiceNumber: row.invoiceNumber,
+          accountName: row.accountName,
+          status: row.status,
+          amountCents: row.amountCents,
+          dueAt: row.dueAt.toISOString(),
+        })),
+        emptyMessage: t("canvas.noMatchingInvoices"),
+      },
+    ],
+  };
+}
 
 export function composePendingInvoiceSurface(
   metrics: Pick<
@@ -23,11 +116,14 @@ export function composePendingInvoiceSurface(
 ): CanvasDocument {
   return {
     id: nextId("pending"),
-    requestLabel: "Show pending invoices",
-    title: "Pending invoices",
-    subtitle: `${metrics.pendingCount} pending invoices totaling ${formatCentsCompact(metrics.pendingAmountCents)}`,
+    requestLabel: t("canvas.pendingRequest"),
+    title: t("canvas.pendingInvoices"),
+    subtitle: t("canvas.pendingSubtitle", {
+      count: metrics.pendingCount,
+      total: formatCentsCompact(metrics.pendingAmountCents),
+    }),
     status: "READY",
-    generatedAt: new Date().toISOString(),
+    generatedAt: generatedAt(),
     blocks: [
       {
         type: "metric_grid",
@@ -35,19 +131,19 @@ export function composePendingInvoiceSurface(
         columns: 3,
         metrics: [
           {
-            label: "Pending invoices",
+            label: t("canvas.pendingInvoices"),
             value: String(metrics.pendingCount),
             icon: "invoice",
             semantic: "info",
           },
           {
-            label: "Total amount",
+            label: t("canvas.total"),
             value: formatCentsCompact(metrics.pendingAmountCents),
             icon: "dollar",
             semantic: "neutral",
           },
           {
-            label: "Due within 14 days",
+            label: t("canvas.dueWithin14Days"),
             value: `${metrics.pendingDueWithin14Count} / ${formatCentsCompact(metrics.pendingDueWithin14AmountCents)}`,
             icon: "clock",
             semantic: "warning",
@@ -57,23 +153,30 @@ export function composePendingInvoiceSurface(
       {
         type: "data_table",
         id: "pending-table",
+        title: t("canvas.results", { count: invoices.length }),
         columns: [
-          { key: "invoiceNumber", label: "Invoice", format: "text" },
-          { key: "accountName", label: "Account", format: "text" },
-          { key: "amountCents", label: "Amount", align: "right", format: "currency" },
-          { key: "status", label: "Status", format: "status" },
-          { key: "dueAt", label: "Due", format: "date" },
+          { key: "invoiceNumber", label: t("canvas.invoiceNumber") },
+          { key: "accountName", label: t("canvas.account") },
+          {
+            key: "amountCents",
+            label: t("canvas.amount"),
+            align: "right",
+            format: "currency",
+          },
+          { key: "status", label: t("canvas.statusColumn"), format: "status" },
+          { key: "dueAt", label: t("canvas.dueDate"), format: "date" },
         ],
-        rows: invoices.map((inv) => ({
-          invoiceNumber: inv.invoiceNumber,
-          accountName: inv.accountName,
-          amountCents: inv.amountCents,
-          status: inv.status,
-          dueAt: inv.dueAt.toISOString(),
+        rows: invoices.map((row) => ({
+          id: row.id,
+          invoiceNumber: row.invoiceNumber,
+          accountName: row.accountName,
+          amountCents: row.amountCents,
+          status: row.status,
+          dueAt: row.dueAt.toISOString(),
         })),
-        emptyMessage: "No pending invoices found.",
+        emptyMessage: t("canvas.noPendingInvoices"),
         footer: {
-          label: "Total pending",
+          label: t("canvas.totalPending"),
           value: formatCentsCompact(metrics.pendingAmountCents),
         },
       },
@@ -81,197 +184,108 @@ export function composePendingInvoiceSurface(
   };
 }
 
-// ── Scenario B — Filtered Invoice Surface ──
-
 export function composeFilteredInvoiceSurface(
-  count: number,
-  totalCents: number,
   invoices: InvoiceRow[],
   filters: Array<{ key: string; label: string }>,
 ): CanvasDocument {
+  const total = invoices.reduce((sum, row) => sum + row.amountCents, 0);
+  const count = invoices.length;
+  const amountFilter = filters.find((f) => f.key === "amount");
+  const statusFilter = filters.find((f) => f.key === "status");
+  const title =
+    amountFilter && statusFilter
+      ? `${statusFilter.label} invoices ${amountFilter.label.replace(/^Amount > /, "above ")}`
+      : amountFilter
+        ? `${statusFilter?.label ?? ""} invoices ${amountFilter.label.replace(/^Amount > /, "above ")}`.trim()
+        : (statusFilter?.label ?? t("canvas.overdueInvoices"));
   return {
-    id: nextId("filtered"),
-    requestLabel: "Show overdue invoices above $5,000",
-    title: "Overdue invoices above $5,000",
-    subtitle: `${count} invoices totalling ${formatCentsCompact(totalCents)}`,
+    id: nextId("filter"),
+    requestLabel: t("canvas.filteredRequest"),
+    title,
+    subtitle: t("canvas.filteredSubtitle", {
+      count,
+      total: formatCentsCompact(total),
+    }),
     status: "READY",
-    generatedAt: new Date().toISOString(),
+    generatedAt: generatedAt(),
     blocks: [
       {
-        type: "metric_grid",
-        id: "filtered-metrics",
-        columns: 2,
-        metrics: [
-          {
-            label: "Overdue invoices",
-            value: String(count),
-            icon: "invoice",
-            semantic: "danger",
-          },
-          {
-            label: "Total amount",
-            value: formatCentsCompact(totalCents),
-            icon: "dollar",
-            semantic: "danger",
-          },
-        ],
-      },
-      {
         type: "data_table",
-        id: "filtered-table",
+        id: "filter-table",
+        title: t("canvas.results", { count: invoices.length }),
         columns: [
-          { key: "invoiceNumber", label: "Invoice", format: "text" },
-          { key: "accountName", label: "Account", format: "text" },
-          { key: "amountCents", label: "Amount", align: "right", format: "currency" },
-          { key: "status", label: "Status", format: "status" },
-          { key: "dueAt", label: "Due", format: "date" },
+          { key: "invoiceNumber", label: t("canvas.invoiceNumber") },
+          { key: "accountName", label: t("canvas.account") },
+          { key: "status", label: t("canvas.statusColumn"), format: "status" },
+          {
+            key: "amountCents",
+            label: t("canvas.amount"),
+            align: "right",
+            format: "currency",
+          },
+          { key: "dueAt", label: t("canvas.dueDate"), format: "date" },
         ],
-        rows: invoices.map((inv) => ({
-          invoiceNumber: inv.invoiceNumber,
-          accountName: inv.accountName,
-          amountCents: inv.amountCents,
-          status: inv.status,
-          dueAt: inv.dueAt.toISOString(),
+        rows: invoices.map((row) => ({
+          id: row.id,
+          invoiceNumber: row.invoiceNumber,
+          accountName: row.accountName,
+          status: row.status,
+          amountCents: row.amountCents,
+          dueAt: row.dueAt.toISOString(),
         })),
-        emptyMessage: "No invoices match the filter.",
-        activeFilters: filters.map((f) => ({ key: f.key, label: f.label })),
-        clearFiltersLabel: "Clear filters",
-        footer: {
-          label: "Total",
-          value: formatCentsCompact(totalCents),
-        },
+        activeFilters: filters,
+        clearFiltersLabel: t("canvas.clearFilters"),
+        emptyMessage: t("canvas.noMatchingInvoices"),
       },
     ],
   };
 }
 
-// ── Scenario C — Invoice Comparison Surface ──
-
-export function composeInvoiceComparisonSurface(
-  paidCount: number,
-  paidAmountCents: number,
-  overdueCount: number,
-  overdueAmountCents: number,
-  julyTotalAmountCents: number,
-): CanvasDocument {
-  const overduePercent =
-    julyTotalAmountCents > 0
-      ? Math.round((overdueAmountCents / julyTotalAmountCents) * 1000) / 10
-      : 0;
-
-  return {
-    id: nextId("comparison"),
-    requestLabel: "Compare paid and overdue invoices this month",
-    title: "Paid vs Overdue — July 2026",
-    subtitle: `Paid ${paidCount} · ${formatCentsCompact(paidAmountCents)}  |  Overdue ${overdueCount} · ${formatCentsCompact(overdueAmountCents)}`,
-    status: "READY",
-    generatedAt: new Date().toISOString(),
-    blocks: [
-      {
-        type: "metric_grid",
-        id: "comparison-metrics",
-        columns: 3,
-        metrics: [
-          {
-            label: "Paid this month",
-            value: `${paidCount} / ${formatCentsCompact(paidAmountCents)}`,
-            icon: "dollar",
-            semantic: "positive",
-          },
-          {
-            label: "Overdue this month",
-            value: `${overdueCount} / ${formatCentsCompact(overdueAmountCents)}`,
-            icon: "invoice",
-            semantic: "danger",
-          },
-          {
-            label: "July total invoiced",
-            value: formatCentsCompact(julyTotalAmountCents),
-            icon: "trend",
-            semantic: "neutral",
-          },
-        ],
-      },
-      {
-        type: "chart",
-        id: "comparison-chart",
-        title: "Paid vs Overdue",
-        subtitle: "July 2026 amounts",
-        chartType: "bar",
-        data: [
-          { name: "Paid", amount: paidAmountCents },
-          { name: "Overdue", amount: overdueAmountCents },
-        ],
-        categoryKey: "name",
-        series: [{ key: "amount", label: "Amount", semantic: "neutral" }],
-        summary: `Overdue receivables represent ${overduePercent}% of this month's invoiced amount.`,
-      },
-      {
-        type: "data_table",
-        id: "comparison-breakdown",
-        title: "Breakdown",
-        columns: [
-          { key: "status", label: "Status", format: "status" },
-          { key: "count", label: "Count", align: "right" },
-          { key: "amount", label: "Amount", align: "right", format: "currency" },
-        ],
-        rows: [
-          { status: "Paid", count: paidCount, amount: paidAmountCents },
-          { status: "Overdue", count: overdueCount, amount: overdueAmountCents },
-        ],
-        emptyMessage: "No data",
-      },
-    ],
-  };
-}
-
-// ── Unsupported Surface ──
+const UNSUPPORTED_EXAMPLES: string[] = [
+  "How many invoices are pending?",
+  "Show overdue invoices above $5,000.",
+  "Compare paid and overdue invoices this month.",
+  "Create an invoice for Northstar Labs for $8,500.",
+  "Mark invoice INV-2026-1047 as paid.",
+  "Delete invoice INV-2026-1052.",
+];
 
 export function composeUnsupportedSurface(humanReadable: string): CanvasDocument {
   return {
     id: nextId("unsupported"),
     requestLabel: humanReadable,
-    title: "Request not supported",
-    subtitle: "Oubio cannot process this request with the current capabilities.",
+    title: t("canvas.unsupportedTitle"),
+    subtitle: t("canvas.unsupportedExplanation"),
     status: "ERROR",
-    generatedAt: new Date().toISOString(),
+    generatedAt: generatedAt(),
     blocks: [
       {
         type: "unsupported",
         id: "unsupported-block",
-        title: "Request not supported",
-        explanation: "Oubio could not understand or process this request.",
-        examples: [
-          "How many invoices are pending?",
-          "Show overdue invoices above $5,000.",
-          "Compare paid and overdue invoices this month.",
-          "Create an invoice for Northstar Labs for $8,500.",
-          "Mark invoice INV-2026-1047 as paid.",
-          "Delete invoice INV-2026-1052.",
-        ],
-        recoveryLabel: "Try one of the example commands above.",
+        title: t("canvas.unsupportedTitle"),
+        explanation: t("canvas.unsupportedPlannerExplanation"),
+        examples: UNSUPPORTED_EXAMPLES,
+        recoveryLabel: t("canvas.unsupportedRecovery"),
       },
     ],
   };
 }
 
-// ── Error Surface ──
-
 export function composeErrorSurface(message: string, retryable: boolean): CanvasDocument {
   return {
     id: nextId("error"),
     requestLabel: message,
-    title: "Something went wrong",
+    title: t("canvas.errorTitle"),
     status: "ERROR",
-    generatedAt: new Date().toISOString(),
+    generatedAt: generatedAt(),
     blocks: [
       {
         type: "error",
         id: "error-block",
         code: "EXECUTION_ERROR",
-        title: "Something went wrong",
+        title: t("canvas.errorTitle"),
         explanation: message,
-        recoveryLabel: retryable ? "Try again" : "Please rephrase your request.",
+        recoveryLabel: retryable ? t("canvas.retryAction") : t("canvas.rephraseRequest"),
         retryable,
       },
     ],

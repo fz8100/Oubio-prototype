@@ -3,6 +3,7 @@
   "title": "Good morning, Maya",
   "subtitle": "Here is what needs your attention across accounts and invoices.",
   "periodThisMonth": "This month",
+  "periodLabel": "Dashboard period",
   "mrr": "Monthly recurring revenue",
   "mrrDescription": "Active and at-risk account MRR",
   "outstandingReceivables": "Outstanding receivables",

@@ -18,7 +18,7 @@ export function ManualReviewSurface({ block, onViewInCrm }: Props) {
     <Card padding="md" className="border-orange-soft">
       <div className="mb-4 flex items-center gap-3">
         <div className="bg-orange-soft flex h-10 w-10 items-center justify-center rounded-full">
-          <AlertTriangle className="h-5 w-5 text-semantic-orange" />
+          <AlertTriangle className="h-5 w-5 text-semantic-orange" aria-hidden="true" />
         </div>
         <div>
           <Typography variant="card-title">{block.title}</Typography>
@@ -44,13 +44,27 @@ export function ManualReviewSurface({ block, onViewInCrm }: Props) {
       {block.changedAfterAction.length > 0 && (
         <div className="border-orange-soft bg-orange-soft/30 mb-4 rounded-lg border p-3">
           <Typography variant="caption" className="mb-2 font-medium text-semantic-orange">
-            Changed after Oubio action
+            {t("canvas.changedAfterAction")}
           </Typography>
-          {block.changedAfterAction.map((c, i) => (
-            <div key={i} className="flex gap-3 py-1 text-[13px]">
-              <span className="w-24 font-medium text-text-primary">{c.field}</span>
-              <span className="text-text-tertiary line-through">{c.oubioValue}</span>
-              <span className="font-medium text-semantic-orange">→ {c.currentValue}</span>
+          {block.changedAfterAction.map((change) => (
+            <div key={change.field} className="flex flex-wrap gap-3 py-1">
+              <Typography variant="body-small" as="span" className="w-24 font-medium">
+                {change.field}
+              </Typography>
+              <Typography
+                variant="body-small"
+                as="span"
+                className="text-text-tertiary line-through"
+              >
+                {change.oubioValue}
+              </Typography>
+              <Typography
+                variant="body-small"
+                as="span"
+                className="font-medium text-semantic-orange"
+              >
+                <span aria-hidden="true">-&gt;</span> {change.currentValue}
+              </Typography>
             </div>
           ))}
         </div>
@@ -77,10 +91,14 @@ function ComparisonColumn({
       <Typography variant="caption" className="mb-2 block font-medium">
         {title}
       </Typography>
-      {rows.map((r) => (
-        <div key={r.label} className="flex justify-between py-0.5 text-[13px]">
-          <span className="text-text-secondary">{r.label}</span>
-          <span className="font-medium text-text-primary">{r.value}</span>
+      {rows.map((row) => (
+        <div key={row.label} className="flex justify-between py-0.5">
+          <Typography variant="body-small" as="span">
+            {row.label}
+          </Typography>
+          <Typography variant="body-small" as="span" className="font-medium">
+            {row.value}
+          </Typography>
         </div>
       ))}
     </div>

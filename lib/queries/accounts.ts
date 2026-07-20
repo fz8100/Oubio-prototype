@@ -1,11 +1,13 @@
 import { prisma } from "@/lib/db";
 import { z } from "zod";
 
-export const accountFilterSchema = z.object({
-  status: z.enum(["Active", "At Risk", "Lead", "Churned"]).optional(),
-  search: z.string().optional(),
-  sortBy: z.enum(["name_asc", "name_desc", "mrr_desc", "mrr_asc"]).optional(),
-});
+export const accountFilterSchema = z
+  .object({
+    status: z.enum(["Active", "At Risk", "Lead", "Churned"]).optional(),
+    search: z.string().trim().min(1).optional(),
+    sortBy: z.enum(["name_asc", "name_desc", "mrr_desc", "mrr_asc"]).optional(),
+  })
+  .strict();
 
 export type AccountFilter = z.infer<typeof accountFilterSchema>;
 
@@ -21,14 +23,15 @@ export interface AccountRow {
   contactEmail: string;
   version: number;
   openInvoiceCount: number;
+  openInvoiceAmountCents: number;
   updatedAt: Date;
 }
 
-const sortMap: Record<string, Record<string, "asc" | "desc">> = {
-  name_asc: { name: "asc" },
-  name_desc: { name: "desc" },
-  mrr_desc: { mrrCents: "desc" },
-  mrr_asc: { mrrCents: "asc" },
+const sortMap: Record<string, Array<Record<string, "asc" | "desc">>> = {
+  name_asc: [{ name: "asc" }, { id: "asc" }],
+  name_desc: [{ name: "desc" }, { id: "asc" }],
+  mrr_desc: [{ mrrCents: "desc" }, { id: "asc" }],
+  mrr_asc: [{ mrrCents: "asc" }, { id: "asc" }],
 };
 
 export async function listAccounts(filter: AccountFilter = {}): Promise<AccountRow[]> {
@@ -46,7 +49,9 @@ export async function listAccounts(filter: AccountFilter = {}): Promise<AccountR
     ];
   }
 
-  const orderBy = filter.sortBy ? sortMap[filter.sortBy] : { name: "asc" as const };
+  const orderBy = filter.sortBy
+    ? sortMap[filter.sortBy]
+    : [{ name: "asc" as const }, { id: "asc" as const }];
 
   const accounts = await prisma.account.findMany({
     where: where as Record<string, unknown>,
@@ -56,7 +61,7 @@ export async function listAccounts(filter: AccountFilter = {}): Promise<AccountR
         select: { amountCents: true },
       },
     },
-    orderBy,
+    orderBy: orderBy as Array<Record<string, "asc" | "desc">>,
   });
 
   return accounts.map((acc) => ({
@@ -71,6 +76,7 @@ export async function listAccounts(filter: AccountFilter = {}): Promise<AccountR
     contactEmail: acc.contactEmail,
     version: acc.version,
     openInvoiceCount: acc.invoices.length,
+    openInvoiceAmountCents: acc.invoices.reduce((s, i) => s + i.amountCents, 0),
     updatedAt: acc.updatedAt,
   }));
 }
@@ -100,6 +106,7 @@ export async function getAccountById(id: string): Promise<AccountRow | null> {
     contactEmail: acc.contactEmail,
     version: acc.version,
     openInvoiceCount: acc.invoices.length,
+    openInvoiceAmountCents: acc.invoices.reduce((s, i) => s + i.amountCents, 0),
     updatedAt: acc.updatedAt,
   };
 }

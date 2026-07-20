@@ -108,9 +108,9 @@ Accepted Sprints 01 and 02.
 ## Codex acceptance record
 
 ```text
-Status: NOT REVIEWED
-Requirements checked:
-Logic/UI defects fixed:
-Commands/results:
-Reviewer/date:
+Status: ACCEPTED
+Requirements checked: S04-001 through S04-006, exact table/modal fields, validation, conditional concurrency, cache invalidation, states, keyboard and responsive gates.
+Logic/UI defects fixed: combinable URL filters, stable sorting, strict request/response validation, exact money parsing, typed conflict reload, shared toast/controls, opener focus restoration, clear recovery, and invoice cache invalidation after rename.
+Commands/results: typecheck PASS; lint PASS; focused API/query tests 50/50 PASS; account production E2E 10/10 PASS, including version 1-to-2, stale conflict, no duplicate request, cache refresh and 375/768/1440 widths.
+Reviewer/date: Codex / 2026-07-19
 ```

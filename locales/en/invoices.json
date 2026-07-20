@@ -1,6 +1,6 @@
 {
   "title": "Invoices",
-  "searchPlaceholder": "Search invoices…",
+  "searchPlaceholder": "Search invoices...",
   "filterAll": "All",
   "filterDraft": "Draft",
   "filterPending": "Pending",
@@ -17,8 +17,21 @@
   "lastUpdated": "Last updated",
   "invoiceCount": "{{count}} invoices",
   "noInvoices": "No invoices found.",
-  "filterSummary": "{{count}} invoices · {{total}}",
+  "filterSummary": "{{count}} invoices - {{total}}",
   "saveChanges": "Save changes",
   "cancel": "Cancel",
-  "dateFilter": "Date filter"
+  "dateFilter": "Date filter",
+  "dateFilterFrom": "From date",
+  "dateFilterTo": "To date",
+  "amountHelp": "Enter a dollar amount, for example 10800",
+  "saveSuccess": "Invoice saved successfully.",
+  "statusFilterLabel": "Filter invoices by status",
+  "loading": "Loading invoices",
+  "validationAccount": "Select an account",
+  "validationRequired": "Required",
+  "validationDescriptionLength": "Use 500 characters or fewer",
+  "validationAmount": "Enter a positive dollar amount",
+  "validationDueDate": "Due date must be on or after issue date",
+  "unexpectedSaveError": "An unexpected error occurred while saving.",
+  "reloadRecord": "Reload record"
 }

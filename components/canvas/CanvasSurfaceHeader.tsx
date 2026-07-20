@@ -4,6 +4,7 @@ import React from "react";
 import { Typography } from "@/components/ui/Typography";
 import { Badge } from "@/components/ui/Badge";
 import type { CanvasDocument } from "@/lib/canvas/schema";
+import { t } from "@/locales";
 
 interface Props {
   doc: CanvasDocument;
@@ -27,7 +28,7 @@ export function CanvasSurfaceHeader({ doc }: Props) {
       {doc.requestLabel && (
         <div className="flex items-center gap-2">
           <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent">
-            Request
+            {t("canvas.requestLabel")}
           </span>
           <Typography variant="caption">{doc.requestLabel}</Typography>
         </div>
@@ -40,7 +41,9 @@ export function CanvasSurfaceHeader({ doc }: Props) {
         <Badge variant={statusVariant[doc.status] ?? "neutral"}>{doc.status}</Badge>
       </div>
       <Typography variant="caption" className="text-text-tertiary">
-        {new Date(doc.generatedAt).toLocaleTimeString()}
+        {new Date(doc.generatedAt).toLocaleTimeString("en-US", {
+          timeZone: "UTC",
+        })}
       </Typography>
     </div>
   );

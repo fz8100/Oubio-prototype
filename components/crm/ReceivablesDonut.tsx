@@ -12,7 +12,13 @@ interface ReceivablesDonutProps {
   metrics: DashboardMetrics;
 }
 
-const COLORS = ["#1fa76f", "#3d8bfd", "#d9485f", "#8d98a7"];
+// Use CSS variable tokens for chart colors — resolves to design-token values
+const DONUT_COLORS = [
+  "var(--green)",
+  "var(--blue)",
+  "var(--red)",
+  "var(--text-tertiary)",
+];
 
 export function ReceivablesDonut({ metrics }: ReceivablesDonutProps) {
   const data = [
@@ -57,7 +63,10 @@ export function ReceivablesDonut({ metrics }: ReceivablesDonutProps) {
                 dataKey="value"
               >
                 {data.map((_, index) => (
-                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                  <Cell
+                    key={`cell-${index}`}
+                    fill={DONUT_COLORS[index % DONUT_COLORS.length]}
+                  />
                 ))}
               </Pie>
             </PieChart>
@@ -75,11 +84,21 @@ export function ReceivablesDonut({ metrics }: ReceivablesDonutProps) {
               <div key={d.name} className="flex items-center gap-2 text-[13px]">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: COLORS[i % COLORS.length] }}
+                  style={{ backgroundColor: DONUT_COLORS[i % DONUT_COLORS.length] }}
                 />
-                <span className="text-text-secondary">{d.name}</span>
-                <span className="ml-auto font-medium text-text-primary">{d.count}</span>
-                <span className="text-text-tertiary">{formatCentsCompact(d.value)}</span>
+                <Typography variant="caption" as="span">
+                  {d.name}
+                </Typography>
+                <Typography
+                  variant="body-small"
+                  as="span"
+                  className="ml-auto font-medium"
+                >
+                  {d.count}
+                </Typography>
+                <Typography variant="caption" as="span">
+                  {formatCentsCompact(d.value)}
+                </Typography>
               </div>
             ))}
           </div>

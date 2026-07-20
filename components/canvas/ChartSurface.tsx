@@ -20,20 +20,41 @@ import { Card } from "@/components/ui/Card";
 import { Typography } from "@/components/ui/Typography";
 import { t } from "@/locales";
 import type { CanvasBlock } from "@/lib/canvas/blocks";
+import { formatCentsCompact } from "@/lib/money";
 
 interface Props {
   block: Extract<CanvasBlock, { type: "chart" }>;
 }
 
 const COLORS: Record<string, string> = {
-  info: "#3d8bfd",
-  positive: "#1fa76f",
-  warning: "#f58a32",
-  danger: "#d9485f",
-  neutral: "#8d98a7",
+  info: "var(--blue)",
+  positive: "var(--green)",
+  warning: "var(--orange)",
+  danger: "var(--red)",
+  neutral: "var(--text-tertiary)",
 };
 
+const DONUT_COLORS = [
+  "var(--green)",
+  "var(--blue)",
+  "var(--red)",
+  "var(--text-tertiary)",
+];
+
+function formatTooltipValue(value: unknown, name: unknown): string {
+  if (typeof value !== "number") return String(value ?? "");
+  return /amount|revenue|total/i.test(String(name))
+    ? formatCentsCompact(value)
+    : value.toLocaleString("en-US");
+}
+
 export function ChartSurface({ block }: Props) {
+  const usesCurrency = block.series.some((series) =>
+    /amount|revenue|total/i.test(series.key),
+  );
+  const formatAxisValue = (value: number) =>
+    usesCurrency ? formatCentsCompact(value) : value.toLocaleString("en-US");
+
   return (
     <Card padding="md">
       <Typography variant="card-title" className="mb-1">
@@ -51,7 +72,7 @@ export function ChartSurface({ block }: Props) {
             <PieChart>
               <Pie
                 data={block.data}
-                dataKey="value"
+                dataKey={block.series[0]?.key ?? "value"}
                 nameKey={block.categoryKey}
                 cx="50%"
                 cy="50%"
@@ -59,17 +80,11 @@ export function ChartSurface({ block }: Props) {
                 outerRadius={85}
                 paddingAngle={3}
               >
-                {block.data.map((_entry, i) => (
-                  <Cell
-                    key={i}
-                    fill={
-                      COLORS[block.series[0]?.semantic ?? "neutral"] ??
-                      COLORS[block.series[i % block.series.length]?.semantic ?? "neutral"]
-                    }
-                  />
+                {block.data.map((_entry, index) => (
+                  <Cell key={index} fill={DONUT_COLORS[index % DONUT_COLORS.length]} />
                 ))}
               </Pie>
-              <RechartsTooltip />
+              <RechartsTooltip formatter={formatTooltipValue} />
               <Legend wrapperStyle={{ fontSize: "12px" }} />
             </PieChart>
           ) : block.chartType === "bar" ? (
@@ -77,20 +92,27 @@ export function ChartSurface({ block }: Props) {
               data={block.data}
               margin={{ top: 5, right: 10, bottom: 5, left: 0 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e4e9f0" vertical={false} />
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="var(--border)"
+                vertical={false}
+              />
               <XAxis
                 dataKey={block.categoryKey}
-                tick={{ fontSize: 12, fill: "#8d98a7" }}
+                tick={{ fontSize: 12, fill: "var(--text-tertiary)" }}
               />
-              <YAxis tick={{ fontSize: 12, fill: "#8d98a7" }} />
-              <RechartsTooltip />
+              <YAxis
+                tick={{ fontSize: 12, fill: "var(--text-tertiary)" }}
+                tickFormatter={formatAxisValue}
+              />
+              <RechartsTooltip formatter={formatTooltipValue} />
               <Legend wrapperStyle={{ fontSize: "12px" }} />
               {block.series.map((s) => (
                 <Bar
                   key={s.key}
                   dataKey={s.key}
                   name={s.label}
-                  fill={COLORS[s.semantic] ?? "#3d8bfd"}
+                  fill={COLORS[s.semantic] ?? "var(--blue)"}
                   radius={[4, 4, 0, 0]}
                 />
               ))}
@@ -100,13 +122,20 @@ export function ChartSurface({ block }: Props) {
               data={block.data}
               margin={{ top: 5, right: 10, bottom: 5, left: 0 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e4e9f0" vertical={false} />
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="var(--border)"
+                vertical={false}
+              />
               <XAxis
                 dataKey={block.categoryKey}
-                tick={{ fontSize: 12, fill: "#8d98a7" }}
+                tick={{ fontSize: 12, fill: "var(--text-tertiary)" }}
               />
-              <YAxis tick={{ fontSize: 12, fill: "#8d98a7" }} />
-              <RechartsTooltip />
+              <YAxis
+                tick={{ fontSize: 12, fill: "var(--text-tertiary)" }}
+                tickFormatter={formatAxisValue}
+              />
+              <RechartsTooltip formatter={formatTooltipValue} />
               <Legend wrapperStyle={{ fontSize: "12px" }} />
               {block.series.map((s) => (
                 <Line
@@ -114,7 +143,7 @@ export function ChartSurface({ block }: Props) {
                   type="monotone"
                   dataKey={s.key}
                   name={s.label}
-                  stroke={COLORS[s.semantic] ?? "#3d8bfd"}
+                  stroke={COLORS[s.semantic] ?? "var(--blue)"}
                   strokeWidth={2}
                   dot={{ r: 3 }}
                 />
@@ -122,6 +151,23 @@ export function ChartSurface({ block }: Props) {
             </LineChart>
           )}
         </ResponsiveContainer>
+      </div>
+
+      <div className="sr-only">
+        <Typography variant="body-small">{t("canvas.chartTextSummary")}</Typography>
+        <ul>
+          {block.data.map((row, index) => (
+            <li key={index}>
+              {String(row[block.categoryKey] ?? "")}:{" "}
+              {block.series
+                .map(
+                  (series) =>
+                    `${series.label} ${formatTooltipValue(row[series.key], series.key)}`,
+                )
+                .join(", ")}
+            </li>
+          ))}
+        </ul>
       </div>
 
       {block.summary && (

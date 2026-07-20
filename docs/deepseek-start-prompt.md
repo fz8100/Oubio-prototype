@@ -1,4 +1,4 @@
-# DeepSeek V4 Flash — Initial Development Prompt
+# DeepSeek V4 pro — Initial Development Prompt
 
 Copy the prompt below into the DeepCode CLI from `C:\Saas\Oubio`.
 
@@ -17,35 +17,34 @@ C:\Saas\Oubio
 Repository:
 
 ```text
-https://github.com/fz8100/Oubio-prototype
+https://github.com/fz81(current sprint)/Oubio-prototype
 branch: main
 ```
 
-Your task is to implement exactly Sprint 00. Do not implement any later sprint and do not commit, push or deploy.
+Your task is to implement exactly Sprint (current sprint). Do not implement any later sprint and do not commit, push or deploy.
 
-## Read in this exact order before editing
+## Read in this exact order before making changes
 
 1. `AGENTS.md`
 2. `C:\Users\faiza\.codex\skills\strict-code-generation\SKILL.md`
 3. `C:\Users\faiza\.codex\skills\strict-code-generation\references\standards.md`
 4. `oubio-sprint-development-plan.md`
 5. `docs/sprints/shared-execution-rules.md`
-6. `docs/sprints/sprint-00-foundation-contracts.md`
 7. For product understanding only, read `Product context for implementation agents` Sections A–K and Section 0 `Non-negotiable outcome` in `oubio-founder-demo-prototype-spec-updated.md`.
-8. Read only the additional canonical specification sections explicitly named by Sprint 00 when a contract remains ambiguous. Do not load or attempt to implement the entire specification.
+8. Read only the additional canonical specification sections explicitly named by Sprint (current sprint) when a contract remains ambiguous. Do not load or attempt to implement the entire specification.
 
 ## Source-of-truth rules
 
 - The canonical specification controls product behavior and architecture.
 - The strict-code-generation standards are mandatory quality rules.
-- The active Sprint 00 file controls implementation scope and acceptance.
+- The active Sprint (current sprint) file controls implementation scope and acceptance.
 - Never change requirements, tests or quality configuration merely to make implementation easier.
 - Do not modify the canonical specification or other sprint files.
 - Do not begin Sprint 01.
 
 ## Before editing
 
-Inspect the repository and respond first with a concise Sprint 00 implementation checklist containing:
+Inspect the repository and respond first with a concise Sprint (current sprint) implementation checklist containing:
 
 - files/folders you will create or change;
 - contracts and runtime validation boundaries;
@@ -53,13 +52,13 @@ Inspect the repository and respond first with a concise Sprint 00 implementation
 - test tooling and verification commands;
 - any genuine architecture blocker.
 
-Ask a question only if it materially affects architecture, security, persisted data, public API behavior or external effects. Otherwise choose the safest option already allowed by Sprint 00.
+Ask a question only if it materially affects architecture, security, persisted data, public API behavior or external effects. Otherwise choose the safest option already allowed by Sprint (current sprint).
 
 ## Implementation requirements
 
-- Implement every Sprint 00 checkbox and exit-gate item that belongs to this stage.
+- Implement every Sprint checkbox and exit-gate item that belongs to this stage.
 - TypeScript must remain strict with no `any`.
-- Keep authored implementation files at or below 300 lines.
+- Keep authored implementation files at or below 3(current sprint) lines.
 - Validate environment, API, planner, Canvas and snapshot boundaries with Zod.
 - Use shared UI primitives and semantic localized Typography; no hardcoded user-visible text.
 - Do not implement fake CRM/Workspace features or return false-success placeholder scripts.
@@ -68,7 +67,7 @@ Ask a question only if it materially affects architecture, security, persisted d
 - Add meaningful tests for every created contract and utility.
 - Preserve the non-chat, Canvas-first product direction.
 
-You may update Sprint 00 implementation checkboxes only when the requirement is implemented and verified. Leave the `Codex acceptance record` status as `NOT REVIEWED`; only Codex may accept the sprint.
+You may update Sprint  implementation checkboxes only when the requirement is implemented and verified. Leave the `Codex acceptance record` status as `NOT REVIEWED`; only Codex may accept the sprint.
 
 ## Required verification
 
@@ -87,7 +86,7 @@ If a command cannot run, report the exact reason. Do not hide failures, weaken t
 ## Final response format
 
 ```text
-Sprint: 00 — Repository Foundation and Trusted Contracts
+Sprint: (current sprint) — Repository Foundation and Trusted Contracts
 Requirement IDs completed:
 Files created:
 Files changed:

@@ -1,0 +1,1 @@
+export const DEFAULT_DEMO_NOW = "2026-07-18T12:00:00.000Z";

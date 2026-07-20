@@ -1,7 +1,10 @@
 #!/usr/bin/env tsx
 
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { getDashboardMetrics } from "../lib/queries/dashboard";
+import { ACCOUNTS, INVOICES } from "../prisma/seed-data";
+import { getNextInvoiceNumber } from "../lib/services/invoice-numbering";
+import { utcMidnightFromCanonicalDate } from "../lib/dates";
 
 async function verify() {
   const prisma = new PrismaClient();
@@ -17,7 +20,7 @@ async function verify() {
 
     const errors: string[] = [];
 
-    // S01-032
+    // ── S01-032: Counts ──────────────────────────
     if (accountCount !== 8) errors.push(`Expected 8 accounts, got ${accountCount}`);
     if (invoiceCount !== 14) errors.push(`Expected 14 invoices, got ${invoiceCount}`);
     if (actionLogCount !== 0)
@@ -25,6 +28,99 @@ async function verify() {
     if (pendingActionCount !== 0)
       errors.push(`Expected 0 pending actions, got ${pendingActionCount}`);
 
+    // ── S01-009/024: Exact account field verification ──
+    for (const expected of ACCOUNTS) {
+      const actual = await prisma.account.findFirst({ where: { name: expected.name } });
+      if (!actual) {
+        errors.push(`Account "${expected.name}" not found`);
+        continue;
+      }
+      if (actual.industry !== expected.industry)
+        errors.push(
+          `${expected.name}: industry expected "${expected.industry}", got "${actual.industry}"`,
+        );
+      if (actual.ownerName !== expected.ownerName)
+        errors.push(
+          `${expected.name}: owner expected "${expected.ownerName}", got "${actual.ownerName}"`,
+        );
+      if (actual.status !== expected.status)
+        errors.push(
+          `${expected.name}: status expected "${expected.status}", got "${actual.status}"`,
+        );
+      if (actual.plan !== expected.plan)
+        errors.push(
+          `${expected.name}: plan expected "${expected.plan}", got "${actual.plan}"`,
+        );
+      if (actual.mrrCents !== expected.mrrCents)
+        errors.push(
+          `${expected.name}: mrrCents expected ${expected.mrrCents}, got ${actual.mrrCents}`,
+        );
+      if (actual.contactName !== expected.contactName)
+        errors.push(
+          `${expected.name}: contact expected "${expected.contactName}", got "${actual.contactName}"`,
+        );
+      if (actual.contactEmail !== expected.contactEmail)
+        errors.push(
+          `${expected.name}: email expected "${expected.contactEmail}", got "${actual.contactEmail}"`,
+        );
+      if (actual.version !== 1)
+        errors.push(`${expected.name}: version expected 1, got ${actual.version}`);
+    }
+
+    // ── S01-024: Exact invoice field verification ──
+    for (const expected of INVOICES) {
+      const actual = await prisma.invoice.findUnique({
+        where: { invoiceNumber: expected.invoiceNumber },
+      });
+      if (!actual) {
+        errors.push(`Invoice ${expected.invoiceNumber} not found`);
+        continue;
+      }
+      if (actual.amountCents !== expected.amountCents)
+        errors.push(
+          `${expected.invoiceNumber}: amount expected ${expected.amountCents}, got ${actual.amountCents}`,
+        );
+      if (actual.status !== expected.status)
+        errors.push(
+          `${expected.invoiceNumber}: status expected "${expected.status}", got "${actual.status}"`,
+        );
+      if (actual.description !== expected.description)
+        errors.push(
+          `${expected.invoiceNumber}: description expected "${expected.description}", got "${actual.description}"`,
+        );
+      // Exact date comparison against fixture
+      const expectedIssuedAt = utcMidnightFromCanonicalDate(expected.issuedAt);
+      const expectedDueAt = utcMidnightFromCanonicalDate(expected.dueAt);
+      if (actual.issuedAt.getTime() !== expectedIssuedAt.getTime())
+        errors.push(
+          `${expected.invoiceNumber}: issuedAt expected ${expected.issuedAt}, got ${actual.issuedAt.toISOString()}`,
+        );
+      if (actual.dueAt.getTime() !== expectedDueAt.getTime())
+        errors.push(
+          `${expected.invoiceNumber}: dueAt expected ${expected.dueAt}, got ${actual.dueAt.toISOString()}`,
+        );
+      if (actual.version !== 1)
+        errors.push(
+          `${expected.invoiceNumber}: version expected 1, got ${actual.version}`,
+        );
+      // Verify the account relation exists
+      const linkedAccount = await prisma.account.findUnique({
+        where: { id: actual.accountId },
+      });
+      if (!linkedAccount)
+        errors.push(`${expected.invoiceNumber}: account relation not found`);
+      else if (linkedAccount.name !== expected.accountName)
+        errors.push(
+          `${expected.invoiceNumber}: account expected "${expected.accountName}", got "${linkedAccount.name}"`,
+        );
+    }
+
+    // ── S01-041: First generated number after seed is 1055 ──
+    const nextNum = await getNextInvoiceNumber(prisma);
+    if (nextNum !== "INV-2026-1055")
+      errors.push(`Next invoice number: expected INV-2026-1055, got ${nextNum}`);
+
+    // ── Dashboard metrics (existing checks consolidated) ──
     const metrics = await getDashboardMetrics();
 
     // S01-033
@@ -63,10 +159,10 @@ async function verify() {
 
     // S01-036
     if (metrics.totalInvoiceCount !== 14)
-      errors.push(`Total invoice count: expected 14, got ${metrics.totalInvoiceCount}`);
+      errors.push(`Total: expected 14, got ${metrics.totalInvoiceCount}`);
     if (metrics.totalInvoiceAmountCents !== 8505000)
       errors.push(
-        `Total invoice amount: expected 8505000, got ${metrics.totalInvoiceAmountCents}`,
+        `Total amount: expected 8505000, got ${metrics.totalInvoiceAmountCents}`,
       );
 
     // S01-037
@@ -103,7 +199,6 @@ async function verify() {
     if (metrics.julyTotalAmountCents !== 5680000)
       errors.push(`July total: expected 5680000, got ${metrics.julyTotalAmountCents}`);
 
-    // July overdue percentage
     const julyOverduePercent =
       metrics.julyTotalAmountCents > 0
         ? Math.round(
@@ -111,28 +206,10 @@ async function verify() {
           ) / 10
         : 0;
     if (julyOverduePercent !== 34.7)
-      errors.push(`July overdue percentage: expected 34.7%, got ${julyOverduePercent}%`);
+      errors.push(`July overdue %: expected 34.7, got ${julyOverduePercent}`);
 
-    // S01-040
-    const inv1047 = await prisma.invoice.findUnique({
-      where: { invoiceNumber: "INV-2026-1047" },
-    });
-    if (!inv1047) errors.push("INV-2026-1047 not found");
-    else {
-      if (inv1047.status !== "Pending")
-        errors.push(`INV-2026-1047 status: expected Pending, got ${inv1047.status}`);
-      if (inv1047.version !== 1)
-        errors.push(`INV-2026-1047 version: expected 1, got ${inv1047.version}`);
-    }
-
-    const inv1052 = await prisma.invoice.findUnique({
-      where: { invoiceNumber: "INV-2026-1052" },
-    });
-    if (!inv1052) errors.push("INV-2026-1052 not found");
-    else {
-      if (inv1052.version !== 1)
-        errors.push(`INV-2026-1052 version: expected 1, got ${inv1052.version}`);
-    }
+    // ── Relation restrict test ──────────────────
+    await testRelationRestriction(prisma, errors);
 
     if (errors.length === 0) {
       console.log("All verification checks passed.\n");
@@ -140,6 +217,7 @@ async function verify() {
       console.log(`  Invoices:         ${invoiceCount}`);
       console.log(`  Action logs:      ${actionLogCount}`);
       console.log(`  Pending actions:  ${pendingActionCount}`);
+      console.log(`  Next invoice:     ${nextNum}`);
       console.log(
         `  Active MRR:       $${(metrics.activeMrrCents / 100).toLocaleString()}`,
       );
@@ -150,16 +228,45 @@ async function verify() {
         `  July total:       $${(metrics.julyTotalAmountCents / 100).toLocaleString()}`,
       );
       console.log(`  July overdue %:   ${julyOverduePercent}%`);
-      process.exit(0);
     } else {
       console.error("Verification FAILED:\n");
-      for (const err of errors) {
-        console.error(`  ✗ ${err}`);
-      }
+      for (const err of errors) console.error(`  ✗ ${err}`);
       process.exit(1);
     }
   } finally {
     await prisma.$disconnect();
+  }
+}
+
+async function testRelationRestriction(prisma: PrismaClient, errors: string[]) {
+  const acme = await prisma.account.findFirst({ where: { name: "Acme Robotics" } });
+  if (!acme) {
+    errors.push("RELATION: Acme not found");
+    return;
+  }
+
+  const invoiceCountBefore = await prisma.invoice.count();
+
+  try {
+    await prisma.account.delete({ where: { id: acme.id } });
+    errors.push(
+      "RELATION: deleting an account with invoices should have thrown (onDelete: Restrict)",
+    );
+  } catch (error: unknown) {
+    if (
+      !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+      error.code !== "P2003"
+    ) {
+      errors.push("RELATION: expected Prisma P2003 foreign-key restriction");
+    }
+    // Expected — Restrict prevents deletion when invoices reference this account
+  }
+
+  if ((await prisma.invoice.count()) !== invoiceCountBefore) {
+    errors.push("RELATION: invoice records changed during restriction check");
+  }
+  if (!(await prisma.account.findUnique({ where: { id: acme.id } }))) {
+    errors.push("RELATION: account was removed despite Restrict");
   }
 }
 

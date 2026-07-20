@@ -21,7 +21,9 @@ export function ErrorSurface({ block, onRetry }: Props) {
         </div>
         <div>
           <Typography variant="card-title">{block.title}</Typography>
-          <span className="text-[11px] text-text-tertiary">{block.code}</span>
+          <Typography variant="caption" as="span">
+            {block.code}
+          </Typography>
         </div>
       </div>
       <Typography variant="body-small" className="mb-4">

@@ -37,13 +37,13 @@ export function ChangeReceiptSurface({ block, onUndo, onViewInCrm }: Props) {
             <thead>
               <tr className="border-b border-border">
                 <th className="px-3 py-2 text-left text-[12px] font-medium text-text-secondary">
-                  Field
+                  {t("canvas.field")}
                 </th>
                 <th className="px-3 py-2 text-left text-[12px] font-medium text-text-secondary">
-                  Before
+                  {t("canvas.before")}
                 </th>
                 <th className="px-3 py-2 text-left text-[12px] font-medium text-text-secondary">
-                  After
+                  {t("canvas.after")}
                 </th>
               </tr>
             </thead>
@@ -60,6 +60,21 @@ export function ChangeReceiptSurface({ block, onUndo, onViewInCrm }: Props) {
             </tbody>
           </table>
         </div>
+      )}
+
+      {block.metadata.length > 0 && (
+        <dl className="mb-4 grid gap-2 rounded-lg bg-surface-subtle p-3 sm:grid-cols-2">
+          {block.metadata.map((item) => (
+            <div key={item.label}>
+              <Typography variant="caption" as="dt">
+                {item.label}
+              </Typography>
+              <Typography variant="body-small" as="dd" className="font-medium">
+                {item.value}
+              </Typography>
+            </div>
+          ))}
+        </dl>
       )}
 
       <div className="flex flex-wrap items-center gap-3">

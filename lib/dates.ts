@@ -64,6 +64,32 @@ export function parseDateOnly(input: string): Date | null {
 
 export const parseDateSafe = parseDateOnly;
 
+/**
+ * Convert a validated YYYY-MM-DD string to a UTC midnight Date.
+ * Throws if the input is not a valid date-only string.
+ */
+export function utcMidnightFromDateOnly(dateStr: string): Date {
+  const d = parseDateOnly(dateStr);
+  if (!d) throw new RangeError(`Invalid YYYY-MM-DD date: ${dateStr}`);
+  return d;
+}
+
+export function utcMidnightFromCanonicalDate(value: string): Date {
+  const dateOnly = value.endsWith("T00:00:00.000Z") ? value.slice(0, 10) : value;
+  return utcMidnightFromDateOnly(dateOnly);
+}
+
+/**
+ * Return the UTC midnight of the day after a YYYY-MM-DD date string.
+ * This provides a half-open upper boundary for date range queries.
+ */
+export function startOfFollowingUtcDayFromString(dateStr: string): Date {
+  const d = utcMidnightFromDateOnly(dateStr);
+  const next = new Date(d);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next;
+}
+
 export function serializeDateOnly(date: Date): string {
   assertValidDate(date);
   const year = date.getUTCFullYear();

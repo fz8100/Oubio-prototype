@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { ACCOUNTS, INVOICES } from "../prisma/seed-data";
+import { seedDatabase } from "../lib/services/seed-service";
 import { getDashboardMetrics, getDashboardData } from "@/lib/queries/dashboard";
 import { listInvoices, getInvoiceById, getInvoiceByNumber } from "@/lib/queries/invoices";
 import { listAccounts, getAccountById } from "@/lib/queries/accounts";
@@ -10,36 +10,7 @@ const prisma = new PrismaClient();
 beforeAll(async () => {
   process.env.DEMO_MODE = "true";
   process.env.DEMO_NOW = "2026-07-18T12:00:00.000Z";
-
-  // Ensure clean state
-  await prisma.pendingAction.deleteMany();
-  await prisma.actionLog.deleteMany();
-  await prisma.invoice.deleteMany();
-  await prisma.account.deleteMany();
-
-  // Seed accounts and establish ID mapping
-  const map = new Map<string, string>();
-  for (const acc of ACCOUNTS) {
-    const created = await prisma.account.create({ data: { ...acc } });
-    map.set(created.name, created.id);
-  }
-
-  // Seed invoices
-  for (const inv of INVOICES) {
-    const accountId = map.get(inv.accountName);
-    if (!accountId) throw new Error(`Account not found: ${inv.accountName}`);
-    await prisma.invoice.create({
-      data: {
-        invoiceNumber: inv.invoiceNumber,
-        accountId,
-        amountCents: inv.amountCents,
-        status: inv.status,
-        issuedAt: new Date(inv.issuedAt),
-        dueAt: new Date(inv.dueAt),
-        description: inv.description,
-      },
-    });
-  }
+  await seedDatabase(prisma);
 });
 
 afterAll(async () => {
@@ -155,7 +126,7 @@ describe("listInvoices", () => {
 
   it("filters by date range (dateFrom)", async () => {
     // 9 invoices have issuedAt >= July 1, 2026
-    const rows = await listInvoices({ dateFrom: "2026-07-01T00:00:00.000Z" });
+    const rows = await listInvoices({ dateFrom: "2026-07-01" });
     expect(rows).toHaveLength(9);
     for (const r of rows) {
       expect(new Date(r.issuedAt).getTime()).toBeGreaterThanOrEqual(
@@ -174,10 +145,11 @@ describe("getInvoiceById", () => {
   it("returns invoice for valid ID", async () => {
     const all = await listInvoices({ status: "Pending" });
     const first = all[0];
-    if (!first) return; // guard
+    expect(first).toBeDefined();
+    if (!first) throw new Error("Expected a pending invoice fixture");
     const found = await getInvoiceById(first.id);
     expect(found).not.toBeNull();
-    expect(found!.invoiceNumber).toBe(first.invoiceNumber);
+    expect(found?.invoiceNumber).toBe(first.invoiceNumber);
   });
 
   it("returns null for nonexistent ID", async () => {
@@ -190,15 +162,15 @@ describe("getInvoiceByNumber", () => {
   it("finds INV-2026-1047", async () => {
     const inv = await getInvoiceByNumber("INV-2026-1047");
     expect(inv).not.toBeNull();
-    expect(inv!.amountCents).toBe(1080000);
-    expect(inv!.status).toBe("Pending");
-    expect(inv!.version).toBe(1);
+    expect(inv?.amountCents).toBe(1080000);
+    expect(inv?.status).toBe("Pending");
+    expect(inv?.version).toBe(1);
   });
 
   it("finds INV-2026-1052", async () => {
     const inv = await getInvoiceByNumber("INV-2026-1052");
     expect(inv).not.toBeNull();
-    expect(inv!.version).toBe(1);
+    expect(inv?.version).toBe(1);
   });
 
   it("returns null for nonexistent number", async () => {
@@ -237,7 +209,7 @@ describe("listAccounts", () => {
     // Acme Robotics has INV-1041 (Paid) and INV-1049 (Overdue) = 1 open
     const acme = rows.find((a) => a.name === "Acme Robotics");
     expect(acme).toBeDefined();
-    expect(acme!.openInvoiceCount).toBeGreaterThanOrEqual(1);
+    expect(acme?.openInvoiceCount).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -245,10 +217,11 @@ describe("getAccountById", () => {
   it("returns account for valid ID", async () => {
     const all = await listAccounts({});
     const first = all[0];
-    if (!first) return;
+    expect(first).toBeDefined();
+    if (!first) throw new Error("Expected an account fixture");
     const found = await getAccountById(first.id);
     expect(found).not.toBeNull();
-    expect(found!.name).toBe(first.name);
+    expect(found?.name).toBe(first.name);
   });
 
   it("returns null for nonexistent ID", async () => {

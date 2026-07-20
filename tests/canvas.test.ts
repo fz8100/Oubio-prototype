@@ -215,6 +215,18 @@ describe("CanvasDocument schema", () => {
     ).toThrow();
   });
 
+  it("requires a non-empty request label", () => {
+    expect(() =>
+      canvasDocumentSchema.parse({
+        ...validDoc,
+        requestLabel: "",
+      }),
+    ).toThrow();
+
+    const { requestLabel: _requestLabel, ...missingLabel } = validDoc;
+    expect(() => canvasDocumentSchema.parse(missingLabel)).toThrow();
+  });
+
   it("rejects empty blocks array", () => {
     expect(() =>
       canvasDocumentSchema.parse({

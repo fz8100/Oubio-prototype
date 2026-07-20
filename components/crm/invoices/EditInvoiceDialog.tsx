@@ -6,9 +6,11 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Typography } from "@/components/ui/Typography";
+import { parseCents } from "@/lib/money";
 import { t } from "@/locales";
 import type { InvoiceRow } from "@/lib/queries/invoices";
 import type { InvoiceUpdatePayload } from "@/hooks/useInvoices";
+import { ApiError } from "@/lib/api-client";
 
 interface EditInvoiceDialogProps {
   invoice: InvoiceRow | null;
@@ -16,13 +18,15 @@ interface EditInvoiceDialogProps {
   open: boolean;
   onClose: () => void;
   onSave: (id: string, data: InvoiceUpdatePayload) => Promise<void>;
+  onReload: (id: string) => Promise<void>;
+  restoreFocusRef: React.RefObject<HTMLElement | null>;
 }
 
 const STATUS_OPTIONS = [
-  { label: "Draft", value: "Draft" },
-  { label: "Pending", value: "Pending" },
-  { label: "Overdue", value: "Overdue" },
-  { label: "Paid", value: "Paid" },
+  { label: t("invoices.filterDraft"), value: "Draft" },
+  { label: t("invoices.filterPending"), value: "Pending" },
+  { label: t("invoices.filterOverdue"), value: "Overdue" },
+  { label: t("invoices.filterPaid"), value: "Paid" },
 ];
 
 interface FormState {
@@ -38,6 +42,7 @@ interface FormState {
 interface FormErrors {
   description?: string;
   amountDollars?: string;
+  accountId?: string;
   issuedAt?: string;
   dueAt?: string;
 }
@@ -48,6 +53,8 @@ export function EditInvoiceDialog({
   open,
   onClose,
   onSave,
+  onReload,
+  restoreFocusRef,
 }: EditInvoiceDialogProps) {
   const [form, setForm] = useState<FormState>({
     invoiceNumber: "",
@@ -61,6 +68,7 @@ export function EditInvoiceDialog({
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [hasConflict, setHasConflict] = useState(false);
 
   useEffect(() => {
     if (invoice && open) {
@@ -70,27 +78,33 @@ export function EditInvoiceDialog({
       };
       setForm({
         invoiceNumber: invoice.invoiceNumber,
-        accountId: accounts.find((a) => a.name === invoice.accountName)?.id ?? "",
+        accountId: invoice.accountId,
         description: invoice.description,
-        amountDollars: (invoice.amountCents / 100).toFixed(0),
+        amountDollars: String(invoice.amountCents / 100),
         status: invoice.status,
         issuedAt: toDateInput(invoice.issuedAt),
         dueAt: toDateInput(invoice.dueAt),
       });
       setErrors({});
       setSaveError(null);
+      setHasConflict(false);
     }
-  }, [invoice, open, accounts]);
+  }, [invoice, open]);
 
   const validate = (): FormErrors => {
     const errs: FormErrors = {};
-    if (!form.description.trim()) errs.description = "Required";
-    const amt = Number(form.amountDollars.replace(/[$,]/g, ""));
-    if (isNaN(amt) || amt <= 0) errs.amountDollars = "Must be a positive number";
-    if (!form.issuedAt) errs.issuedAt = "Required";
-    if (!form.dueAt) errs.dueAt = "Required";
+    if (!form.accountId) errs.accountId = t("invoices.validationAccount");
+    if (!form.description.trim()) {
+      errs.description = t("invoices.validationRequired");
+    } else if (form.description.trim().length > 500) {
+      errs.description = t("invoices.validationDescriptionLength");
+    }
+    const cents = parseCents(form.amountDollars);
+    if (cents === null || cents <= 0) errs.amountDollars = t("invoices.validationAmount");
+    if (!form.issuedAt) errs.issuedAt = t("invoices.validationRequired");
+    if (!form.dueAt) errs.dueAt = t("invoices.validationRequired");
     if (form.issuedAt && form.dueAt && form.issuedAt > form.dueAt) {
-      errs.dueAt = "Due date must be on or after issue date";
+      errs.dueAt = t("invoices.validationDueDate");
     }
     return errs;
   };
@@ -103,11 +117,10 @@ export function EditInvoiceDialog({
 
     setSaving(true);
     setSaveError(null);
+    setHasConflict(false);
 
     try {
-      const amountCents = Math.round(
-        Number(form.amountDollars.replace(/[$,]/g, "")) * 100,
-      );
+      const amountCents = parseCents(form.amountDollars) ?? 0;
       await onSave(invoice.id, {
         accountId: form.accountId,
         description: form.description.trim(),
@@ -118,8 +131,11 @@ export function EditInvoiceDialog({
         expectedVersion: invoice.version,
       });
       onClose();
-    } catch (e) {
-      setSaveError(e instanceof Error ? e.message : "An unexpected error occurred");
+    } catch (error) {
+      setHasConflict(error instanceof ApiError && error.code === "CONFLICT");
+      setSaveError(
+        error instanceof Error ? error.message : t("invoices.unexpectedSaveError"),
+      );
     } finally {
       setSaving(false);
     }
@@ -139,6 +155,7 @@ export function EditInvoiceDialog({
       title={t("invoices.editInvoice")}
       closeLabel={t("common.close")}
       width="w-full max-w-[640px]"
+      restoreFocusRef={restoreFocusRef}
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Input label={t("invoices.invoiceNumber")} value={form.invoiceNumber} disabled />
@@ -147,6 +164,7 @@ export function EditInvoiceDialog({
           value={form.accountId}
           onChange={(e) => update("accountId", e.target.value)}
           options={accounts.map((a) => ({ label: a.name, value: a.id }))}
+          error={errors.accountId}
         />
         <div className="md:col-span-2">
           <Input
@@ -161,7 +179,7 @@ export function EditInvoiceDialog({
           value={form.amountDollars}
           onChange={(e) => update("amountDollars", e.target.value)}
           error={errors.amountDollars}
-          helpText="Enter dollar amount (e.g. 10800)"
+          helpText={t("invoices.amountHelp")}
         />
         <Select
           label={t("common.status")}
@@ -191,9 +209,16 @@ export function EditInvoiceDialog({
         </Typography>
         <div className="flex items-center gap-3">
           {saveError && (
-            <Typography variant="caption" className="text-semantic-red">
-              {saveError}
-            </Typography>
+            <div className="flex items-center gap-2">
+              <Typography variant="caption" role="alert" className="text-semantic-red">
+                {saveError}
+              </Typography>
+              {hasConflict && invoice && (
+                <Button variant="ghost" size="sm" onClick={() => onReload(invoice.id)}>
+                  {t("invoices.reloadRecord")}
+                </Button>
+              )}
+            </div>
           )}
           <Button variant="secondary" size="md" onClick={onClose} disabled={saving}>
             {t("common.cancel")}

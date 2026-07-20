@@ -32,5 +32,10 @@
   "status": "Status",
   "actions": "Actions",
   "outstanding": "Outstanding",
-  "openInCrm": "View in CRM"
+  "openInCrm": "View in CRM",
+  "demoUserName": "Maya Chen",
+  "demoUserRole": "Revenue Operations",
+  "crmName": "Oubio CRM",
+  "helpUnavailable": "Help is not available in this demo.",
+  "notificationsUnavailable": "Notifications are not available in this demo."
 }

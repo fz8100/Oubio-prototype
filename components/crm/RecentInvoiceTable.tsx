@@ -8,23 +8,35 @@ import { StatusBadge } from "./StatusBadge";
 import { formatCentsCompact } from "@/lib/money";
 import { formatDateShort } from "@/lib/dates";
 import { t } from "@/locales";
+import { Button } from "@/components/ui/Button";
+import { MoreHorizontal } from "lucide-react";
 
 interface RecentInvoice {
   id: string;
   invoiceNumber: string;
+  accountId: string;
   accountName: string;
+  description: string;
   amountCents: number;
   status: string;
+  issuedAt: Date;
   dueAt: Date;
+  version: number;
+  createdAt: Date;
   updatedAt: Date;
 }
 
 interface RecentInvoiceTableProps {
   invoices: RecentInvoice[];
   onRowClick?: (invoice: RecentInvoice) => void;
+  highlightId?: string | null;
 }
 
-export function RecentInvoiceTable({ invoices, onRowClick }: RecentInvoiceTableProps) {
+export function RecentInvoiceTable({
+  invoices,
+  onRowClick,
+  highlightId,
+}: RecentInvoiceTableProps) {
   const columns = [
     {
       id: "invoiceNumber",
@@ -57,6 +69,25 @@ export function RecentInvoiceTable({ invoices, onRowClick }: RecentInvoiceTableP
       label: t("invoices.lastUpdated"),
       cell: (row: RecentInvoice) => formatDateShort(new Date(row.updatedAt)),
     },
+    {
+      id: "actions",
+      label: t("common.actions"),
+      align: "right" as const,
+      cell: (row: RecentInvoice) => (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="min-w-11 px-0"
+          aria-label={`${t("common.edit")} ${row.invoiceNumber}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onRowClick?.(row);
+          }}
+        >
+          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      ),
+    },
   ];
 
   return (
@@ -70,6 +101,18 @@ export function RecentInvoiceTable({ invoices, onRowClick }: RecentInvoiceTableP
         getRowId={(row: RecentInvoice) => row.id}
         onRowClick={onRowClick}
         emptyMessage={t("invoices.noInvoices")}
+        className={
+          highlightId
+            ? "[&_tr[data-highlighted=true]]:bg-green-soft [&_tr[data-highlighted=true]]:transition-colors [&_tr[data-highlighted=true]]:duration-1000"
+            : undefined
+        }
+        rowAttrs={
+          highlightId
+            ? (row) => ({
+                "data-highlighted": row.id === highlightId ? "true" : "false",
+              })
+            : undefined
+        }
       />
     </Card>
   );

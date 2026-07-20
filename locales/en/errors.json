@@ -9,5 +9,11 @@
   "plannerInvalid": "The request could not be understood. Try rephrasing.",
   "internalError": "An unexpected error occurred. Please try again.",
   "recovery": "Recovery action",
-  "retry": "Retry"
+  "retry": "Retry",
+  "createInvoiceAccountInvalid": "The selected account no longer exists. Please pick another account.",
+  "createInvoiceAccountMissing": "Choose an account before creating the invoice.",
+  "createInvoiceAmountInvalid": "Enter a positive dollar amount.",
+  "createInvoiceDatesInvalid": "The due date must be on or after the issue date.",
+  "createInvoiceDescriptionInvalid": "Describe the work in 500 characters or fewer.",
+  "createInvoiceNumberCollision": "The invoice number allocator could not produce a unique number. Please retry."
 }

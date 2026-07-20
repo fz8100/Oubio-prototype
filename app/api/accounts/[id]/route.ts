@@ -3,25 +3,28 @@ import { prisma } from "@/lib/db";
 import { getAccountById } from "@/lib/queries/accounts";
 import { ok, toHttpError, notFound, validationError } from "@/lib/errors";
 import { z } from "zod";
+import { parseRouteId } from "@/lib/http/request-validation";
 
-const updateSchema = z.object({
-  name: z.string().min(1, "Account name is required"),
-  industry: z.string().min(1, "Industry is required"),
-  ownerName: z.string().min(1, "Owner is required"),
-  status: z.enum(["Lead", "Active", "At Risk", "Churned"]),
-  plan: z.enum(["Starter", "Growth", "Scale"]),
-  mrrCents: z.number().int().min(0),
-  contactName: z.string().min(1, "Contact name is required"),
-  contactEmail: z.string().email("Invalid email"),
-  expectedVersion: z.number().int().positive(),
-});
+const updateSchema = z
+  .object({
+    name: z.string().trim().min(1, "Account name is required"),
+    industry: z.string().trim().min(1, "Industry is required"),
+    ownerName: z.string().trim().min(1, "Owner is required"),
+    status: z.enum(["Lead", "Active", "At Risk", "Churned"]),
+    plan: z.enum(["Starter", "Growth", "Scale"]),
+    mrrCents: z.number().int().safe().min(0),
+    contactName: z.string().trim().min(1, "Contact name is required"),
+    contactEmail: z.string().trim().email("Invalid email"),
+    expectedVersion: z.number().int().safe().positive(),
+  })
+  .strict();
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { id } = await params;
+    const id = parseRouteId((await params).id);
     const account = await getAccountById(id);
     if (!account) {
       const err = toHttpError(notFound("Account"));
@@ -39,7 +42,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { id } = await params;
+    const id = parseRouteId((await params).id);
     const body = await request.json();
     const parsed = updateSchema.safeParse(body);
 
@@ -70,7 +73,11 @@ export async function PATCH(
       );
     }
 
-    const updated = await prisma.account.findUnique({ where: { id } });
+    const updated = await getAccountById(id);
+    if (!updated) {
+      const err = toHttpError(notFound("Account"));
+      return NextResponse.json(err.body, { status: err.status });
+    }
     return NextResponse.json(ok(updated));
   } catch (error) {
     const err = toHttpError(error);

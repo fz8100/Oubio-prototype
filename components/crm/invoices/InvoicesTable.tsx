@@ -7,6 +7,8 @@ import { formatCentsCompact } from "@/lib/money";
 import { formatDateShort } from "@/lib/dates";
 import { t } from "@/locales";
 import type { InvoiceRow } from "@/lib/queries/invoices";
+import { Button } from "@/components/ui/Button";
+import { Typography } from "@/components/ui/Typography";
 
 interface InvoicesTableProps {
   invoices: InvoiceRow[];
@@ -19,7 +21,9 @@ export function InvoicesTable({ invoices, onEdit }: InvoicesTableProps) {
       id: "invoiceNumber",
       label: t("invoices.invoiceNumber"),
       cell: (row: InvoiceRow) => (
-        <span className="font-medium text-text-primary">{row.invoiceNumber}</span>
+        <Typography variant="body" as="span" className="font-medium">
+          {row.invoiceNumber}
+        </Typography>
       ),
     },
     {
@@ -31,9 +35,9 @@ export function InvoicesTable({ invoices, onEdit }: InvoicesTableProps) {
       id: "description",
       label: t("invoices.description"),
       cell: (row: InvoiceRow) => (
-        <span className="max-w-[200px] truncate text-text-secondary">
+        <Typography variant="body-small" as="span" className="max-w-[200px] truncate">
           {row.description}
-        </span>
+        </Typography>
       ),
     },
     {
@@ -66,15 +70,17 @@ export function InvoicesTable({ invoices, onEdit }: InvoicesTableProps) {
       id: "actions",
       label: t("common.actions"),
       cell: (row: InvoiceRow) => (
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={(e) => {
             e.stopPropagation();
             onEdit(row);
           }}
-          className="focus-visible:ring-accent/50 rounded-md px-2.5 py-1 text-[13px] font-medium text-text-secondary transition-colors hover:bg-surface-subtle hover:text-text-primary focus-visible:outline-none focus-visible:ring-2"
+          aria-label={`${t("common.edit")} ${row.invoiceNumber}`}
         >
           {t("common.edit")}
-        </button>
+        </Button>
       ),
     },
   ];

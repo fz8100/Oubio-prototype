@@ -15,6 +15,8 @@ import { ManualReviewSurface } from "./ManualReviewSurface";
 import { UnsupportedSurface } from "./UnsupportedSurface";
 import { ErrorSurface } from "./ErrorSurface";
 import { EmptyStateSurface } from "./EmptyStateSurface";
+import { UndoReceiptSurface } from "./UndoReceiptSurface";
+import { DeleteReceiptSurface } from "./DeleteReceiptSurface";
 import { CanvasSurfaceHeader } from "./CanvasSurfaceHeader";
 
 interface CanvasRendererProps {
@@ -23,9 +25,11 @@ interface CanvasRendererProps {
   onDeleteConfirm?: () => void;
   onDeleteCancel?: () => void;
   onUndo?: () => void;
-  onViewInCrm?: () => void;
+  onViewInCrm?: (block: CanvasBlock) => void;
   onRetry?: () => void;
   onTaskClick?: (command: string) => void;
+  onClearFilters?: () => void;
+  onFormCancel?: () => void;
   loading?: boolean;
 }
 
@@ -38,6 +42,8 @@ export function CanvasRenderer({
   onViewInCrm,
   onRetry,
   onTaskClick,
+  onClearFilters,
+  onFormCancel,
   loading,
 }: CanvasRendererProps) {
   // Validate document before rendering
@@ -49,8 +55,8 @@ export function CanvasRenderer({
           type: "error",
           id: "validation-error",
           code: "DOCUMENT_INVALID",
-          title: "Invalid document",
-          explanation: "The Canvas document failed validation.",
+          title: t("canvas.invalidDocumentTitle"),
+          explanation: t("canvas.invalidDocumentExplanation"),
           recoveryLabel: t("common.retry"),
           retryable: false,
         }}
@@ -61,21 +67,28 @@ export function CanvasRenderer({
   if (doc.blocks.length === 0) return null;
 
   return (
-    <div className="canvas-block flex flex-col gap-4">
+    <div className="canvas-surface flex flex-col gap-4">
       <CanvasSurfaceHeader doc={doc} />
       {doc.blocks.map((block: CanvasBlock, index: number) => (
-        <BlockRenderer
+        <div
           key={block.id ?? index}
-          block={block}
-          onFormSubmit={onFormSubmit}
-          onDeleteConfirm={onDeleteConfirm}
-          onDeleteCancel={onDeleteCancel}
-          onUndo={onUndo}
-          onViewInCrm={onViewInCrm}
-          onRetry={onRetry}
-          onTaskClick={onTaskClick}
-          loading={loading}
-        />
+          className="canvas-block"
+          style={{ animationDelay: `${index * 50}ms` }}
+        >
+          <BlockRenderer
+            block={block}
+            onFormSubmit={onFormSubmit}
+            onFormCancel={onFormCancel}
+            onDeleteConfirm={onDeleteConfirm}
+            onDeleteCancel={onDeleteCancel}
+            onUndo={onUndo}
+            onViewInCrm={onViewInCrm}
+            onRetry={onRetry}
+            onTaskClick={onTaskClick}
+            onClearFilters={onClearFilters}
+            loading={loading}
+          />
+        </div>
       ))}
     </div>
   );
@@ -84,38 +97,51 @@ export function CanvasRenderer({
 function BlockRenderer({
   block,
   onFormSubmit,
+  onFormCancel,
   onDeleteConfirm,
   onDeleteCancel,
   onUndo,
   onViewInCrm,
   onRetry,
   onTaskClick,
+  onClearFilters,
   loading,
 }: {
   block: CanvasBlock;
   onFormSubmit?: (values: Record<string, string | number>) => void;
+  onFormCancel?: () => void;
   onDeleteConfirm?: () => void;
   onDeleteCancel?: () => void;
   onUndo?: () => void;
-  onViewInCrm?: () => void;
+  onViewInCrm?: (block: CanvasBlock) => void;
   onRetry?: () => void;
   onTaskClick?: (command: string) => void;
+  onClearFilters?: () => void;
   loading?: boolean;
 }) {
   switch (block.type) {
     case "metric_grid":
       return <MetricGridSurface block={block} />;
     case "data_table":
-      return <DataTableSurface block={block} />;
+      return <DataTableSurface block={block} onClearFilters={onClearFilters} />;
     case "chart":
       return <ChartSurface block={block} />;
     case "form":
       return (
-        <GeneratedFormSurface block={block} onSubmit={onFormSubmit} loading={loading} />
+        <GeneratedFormSurface
+          block={block}
+          onSubmit={onFormSubmit}
+          onCancel={onFormCancel}
+          loading={loading}
+        />
       );
     case "change_receipt":
       return (
-        <ChangeReceiptSurface block={block} onUndo={onUndo} onViewInCrm={onViewInCrm} />
+        <ChangeReceiptSurface
+          block={block}
+          onUndo={onUndo}
+          onViewInCrm={onViewInCrm ? () => onViewInCrm(block) : undefined}
+        />
       );
     case "delete_confirmation":
       return (
@@ -127,30 +153,39 @@ function BlockRenderer({
         />
       );
     case "manual_review":
-      return <ManualReviewSurface block={block} onViewInCrm={onViewInCrm} />;
+      return (
+        <ManualReviewSurface
+          block={block}
+          onViewInCrm={onViewInCrm ? () => onViewInCrm(block) : undefined}
+        />
+      );
     case "undo_receipt":
-      return <div />; // placeholder — Sprint 10
+      return (
+        <UndoReceiptSurface
+          block={block}
+          onViewInCrm={onViewInCrm ? () => onViewInCrm(block) : undefined}
+        />
+      );
     case "delete_receipt":
-      return <div />; // placeholder — Sprint 12
+      return (
+        <DeleteReceiptSurface
+          block={block}
+          onViewInCrm={onViewInCrm ? () => onViewInCrm(block) : undefined}
+        />
+      );
     case "empty_state":
-      return <EmptyStateSurface block={block} onTaskClick={onTaskClick} />;
+      return (
+        <EmptyStateSurface block={block} onTaskClick={onTaskClick} disabled={loading} />
+      );
     case "unsupported":
       return <UnsupportedSurface block={block} />;
     case "error":
       return <ErrorSurface block={block} onRetry={onRetry} />;
     default:
-      return (
-        <ErrorSurface
-          block={{
-            type: "error",
-            id: "unknown-block",
-            code: "UNKNOWN_BLOCK",
-            title: "Unknown block type",
-            explanation: `The block type "${(block as { type: string }).type}" is not recognized.`,
-            recoveryLabel: t("common.retry"),
-            retryable: false,
-          }}
-        />
-      );
+      return assertNever(block);
   }
+}
+
+function assertNever(value: never): never {
+  throw new Error(`Unhandled Canvas block: ${JSON.stringify(value)}`);
 }

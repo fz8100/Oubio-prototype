@@ -14,6 +14,8 @@ interface DialogProps {
   children: React.ReactNode;
   description?: string;
   width?: string;
+  position?: "center" | "right";
+  restoreFocusRef?: React.RefObject<HTMLElement | null>;
 }
 
 export function Dialog({
@@ -24,13 +26,24 @@ export function Dialog({
   children,
   description,
   width = "w-full max-w-[640px]",
+  position = "center",
+  restoreFocusRef,
 }: DialogProps) {
+  const positionClass =
+    position === "right"
+      ? "right-0 top-0 h-dvh rounded-none"
+      : "left-1/2 top-1/2 max-h-[85vh] -translate-x-1/2 -translate-y-1/2 rounded-xl";
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/30 backdrop-blur-sm" />
         <DialogPrimitive.Content
-          className={`fixed left-1/2 top-1/2 z-50 max-h-[85vh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl bg-surface p-6 shadow-popover focus:outline-none ${width}`}
+          onCloseAutoFocus={(event) => {
+            if (!restoreFocusRef?.current) return;
+            event.preventDefault();
+            restoreFocusRef.current.focus();
+          }}
+          className={`fixed z-50 overflow-y-auto bg-surface p-6 shadow-popover focus:outline-none ${positionClass} ${width}`}
         >
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>

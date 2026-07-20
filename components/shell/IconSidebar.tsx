@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, Building2, Receipt, Sparkles, Settings } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { Typography } from "@/components/ui/Typography";
+import { Button } from "@/components/ui/Button";
 import { t } from "@/locales";
 
 const NAV_ITEMS = [
@@ -40,11 +42,14 @@ export function IconSidebar() {
 
   return (
     <nav
-      className="flex w-[72px] flex-col items-center border-r border-border bg-surface py-3"
-      aria-label={t("navigation.overview")}
+      className="flex w-[72px] shrink-0 flex-col items-center border-r border-border bg-surface py-3"
+      aria-label={t("navigation.primary")}
     >
+      {/* Oubio wordmark */}
       <div className="mb-6 mt-2 flex items-center justify-center">
-        <span className="text-[18px] font-bold tracking-tight text-accent">O</span>
+        <Typography variant="body-small" className="font-bold tracking-tight text-accent">
+          {t("common.appName")}
+        </Typography>
       </div>
 
       <div className="flex flex-1 flex-col items-center gap-5">
@@ -54,7 +59,7 @@ export function IconSidebar() {
             <Tooltip key={item.href} content={t(item.label)}>
               <Link
                 href={item.href}
-                className={`focus-visible:ring-accent/50 flex h-10 w-10 items-center justify-center rounded-xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 ${
+                className={`focus-visible:ring-accent/50 flex h-11 w-11 items-center justify-center rounded-xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 ${
                   active
                     ? "bg-accent text-white"
                     : "text-text-secondary hover:bg-surface-subtle hover:text-text-primary"
@@ -69,15 +74,20 @@ export function IconSidebar() {
         })}
       </div>
 
+      {/* Settings — intentionally not functional but keyboard-accessible */}
       <div className="mb-2 mt-auto">
-        <Tooltip content={t("navigation.settings")}>
-          <button
-            className="focus-visible:ring-accent/50 flex h-10 w-10 items-center justify-center rounded-xl text-text-secondary transition-colors duration-150 hover:bg-surface-subtle hover:text-text-primary focus-visible:outline-none focus-visible:ring-2"
+        <Tooltip content={t("navigation.settingsUnavailable")}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="min-w-11 px-0 text-text-tertiary opacity-60"
             aria-label={t("navigation.settings")}
-            disabled
+            aria-description={t("navigation.settingsUnavailable")}
+            aria-disabled="true"
+            onClick={(e) => e.preventDefault()}
           >
             <Settings className="h-5 w-5" />
-          </button>
+          </Button>
         </Tooltip>
       </div>
     </nav>

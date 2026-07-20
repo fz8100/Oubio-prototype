@@ -115,10 +115,10 @@ DashboardMetricGrid, RevenueTrendChart, ReceivablesDonut, InvoiceStatusOverview,
 ## Codex acceptance record
 
 ```text
-Status: NOT REVIEWED
-Requirements checked:
-Data discrepancies fixed:
-Visual defects fixed:
-Commands/results:
-Reviewer/date:
+Status: ACCEPTED
+Requirements checked: S03-001 through S03-017, dashboard data/cache states, responsive layout, interaction, accessibility and visual gates.
+Data discrepancies fixed: deterministic seed timestamps, stable recent-invoice tie-breaker, deterministic attention-account ordering, and complete invoice edit DTOs.
+Visual defects fixed: MRR sparkline, localized shared period control, full-layout loading skeletons, tokenized chart content, and recent-invoice actions.
+Commands/results: format:check PASS; lint PASS; typecheck PASS; sprint:01:verify PASS; dashboard production E2E 10/10 PASS; 1440/1920 snapshots inspected and accepted.
+Reviewer/date: Codex / 2026-07-19
 ```

@@ -42,10 +42,8 @@ export function ToastItem({ toast, onDismiss, duration = 4000 }: ToastProps) {
         variantStyles[toast.variant]
       } ${isVisible ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"}`}
     >
-      <Typography variant="body" as="span" className="text-white">
-        <Typography variant="body" className="text-white">
-          {toast.message}
-        </Typography>
+      <Typography variant="body" className="text-white">
+        {toast.message}
       </Typography>
     </div>
   );

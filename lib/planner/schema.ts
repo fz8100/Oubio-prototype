@@ -10,7 +10,7 @@ const queryInvoicesSchema = z
     arguments: z
       .object({
         status: invoiceStatusEnum.optional(),
-        minimumAmountCents: z.number().int().nonnegative().optional(),
+        minimumAmountCents: z.number().int().safe().positive().optional(),
         accountName: z.string().min(1).optional(),
       })
       .strict(),
@@ -36,7 +36,7 @@ const createInvoiceFormSchema = z
     arguments: z
       .object({
         accountName: z.string().min(1).optional(),
-        amountCents: z.number().int().nonnegative().optional(),
+        amountCents: z.number().int().safe().positive().optional(),
         dueAt: dateOnlySchema.optional(),
         description: z.string().min(1).optional(),
       })
@@ -55,7 +55,7 @@ const updateInvoiceSchema = z
         invoiceNumber: z.string().min(1),
         changes: z
           .object({
-            amountCents: z.number().int().nonnegative().optional(),
+            amountCents: z.number().int().safe().positive().optional(),
             status: invoiceStatusEnum.optional(),
             dueAt: dateOnlySchema.optional(),
             description: z.string().min(1).optional(),

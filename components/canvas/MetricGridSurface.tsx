@@ -9,10 +9,14 @@ interface Props {
 }
 
 export function MetricGridSurface({ block }: Props) {
+  const columnsClass = {
+    2: "lg:grid-cols-2",
+    3: "lg:grid-cols-3",
+    4: "lg:grid-cols-4",
+  }[block.columns];
+
   return (
-    <div
-      className={`grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-${Math.min(block.columns, 4)}`}
-    >
+    <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${columnsClass}`}>
       {block.metrics.map((m) => (
         <MetricCard
           key={`${block.id}-${m.label}`}

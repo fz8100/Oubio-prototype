@@ -1,15 +1,24 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { CanvasViewport } from "@/components/workspace/CanvasViewport";
 import { CanvasRenderer } from "@/components/canvas/CanvasRenderer";
 import { CommandDock } from "@/components/workspace/CommandDock";
 import { t } from "@/locales";
-import type { CanvasDocument } from "@/lib/canvas/schema";
+import { canvasDocumentSchema, type CanvasDocument } from "@/lib/canvas/schema";
+import type { CanvasBlock } from "@/lib/canvas/blocks";
+import { composeErrorSurface } from "@/lib/canvas/composers";
+import { DEFAULT_DEMO_NOW } from "@/lib/config/demo";
+import { apiRequest } from "@/lib/api-client";
+import { invoiceFormDataSchema } from "@/app/api/oubio/forms/invoice/schema";
+import { saveCanvasReference, clearCanvasReference } from "@/lib/canvas/persistence";
+import { parseCents } from "@/lib/money";
+import { z } from "zod";
 
 const EMPTY_DOC: CanvasDocument = {
   id: "empty",
-  requestLabel: "",
+  requestLabel: t("workspace.initialRequestLabel"),
   title: t("workspace.pageTitle"),
   subtitle: t("workspace.pageSubtitle"),
   status: "READY",
@@ -48,56 +57,240 @@ const EMPTY_DOC: CanvasDocument = {
       ],
     },
   ],
-  generatedAt: new Date().toISOString(),
+  generatedAt: DEFAULT_DEMO_NOW,
 };
 
+function planningLabel(command: string): string {
+  return /invoice/i.test(command)
+    ? t("workspace.reviewingInvoicesStatus")
+    : t("workspace.planningStatus");
+}
+
+const numericFormSchema = z
+  .object({
+    accountId: z.string().trim().min(1, t("errors.createInvoiceAccountMissing")),
+    amount: z.string().trim().min(1, t("errors.createInvoiceAmountInvalid")),
+    issuedAt: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a YYYY-MM-DD date"),
+    dueAt: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a YYYY-MM-DD date"),
+    status: z.enum(["Draft", "Pending", "Overdue", "Paid"]),
+    description: z.string().trim().min(1).max(500),
+  })
+  .strict();
+
 export default function WorkspacePage() {
+  const router = useRouter();
   const [currentDoc, setCurrentDoc] = useState<CanvasDocument>(EMPTY_DOC);
   const [planning, setPlanning] = useState(false);
-  const [statusLabel, setStatusLabel] = useState<string | undefined>();
+  const [replacing, setReplacing] = useState(false);
+  const [statusLabel, setStatusLabel] = useState<string>();
+  const [lastCommand, setLastCommand] = useState<string | null>(null);
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
+  const inFlightRef = useRef(false);
 
-  const handleSubmit = useCallback(async (command: string) => {
-    setPlanning(true);
-    setStatusLabel("Processing request…");
-
-    try {
-      const res = await fetch("/api/oubio/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request: command }),
-      });
-      const json = await res.json();
-
-      if (json.ok && json.data) {
-        setCurrentDoc(json.data as CanvasDocument);
-      } else {
-        setCurrentDoc(EMPTY_DOC);
-      }
-    } catch {
-      setCurrentDoc(EMPTY_DOC);
-    } finally {
-      setPlanning(false);
-      setStatusLabel(undefined);
-    }
+  const replaceDocument = useCallback(async (document: CanvasDocument) => {
+    setReplacing(true);
+    await new Promise<void>((resolve) => setTimeout(resolve, 100));
+    setCurrentDoc(document);
+    setLiveAnnouncement(
+      t("workspace.canvasUpdatedAnnouncement", { title: document.title }),
+    );
+    setReplacing(false);
   }, []);
 
-  const handleTaskClick = useCallback(
-    (command: string) => {
-      handleSubmit(command);
+  const notifyHistoryChanged = useCallback(() => {
+    window.dispatchEvent(new CustomEvent("oubio:history-changed"));
+  }, []);
+
+  const notifyInvoiceUpdated = useCallback((invoiceId: string) => {
+    window.dispatchEvent(
+      new CustomEvent("oubio:invoice-updated", { detail: { invoiceId } }),
+    );
+  }, []);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const custom = event as CustomEvent<CanvasDocument>;
+      if (custom.detail) {
+        void replaceDocument(custom.detail);
+      }
+    };
+    window.addEventListener("oubio:replace-canvas", handler as EventListener);
+    return () =>
+      window.removeEventListener("oubio:replace-canvas", handler as EventListener);
+  }, [replaceDocument]);
+
+  const handleSubmit = useCallback(
+    async (command: string): Promise<boolean> => {
+      const normalized = command.trim().replace(/\s+/g, " ");
+      if (!normalized || inFlightRef.current) return false;
+
+      inFlightRef.current = true;
+      setPlanning(true);
+      setLastCommand(normalized);
+      setStatusLabel(planningLabel(normalized));
+
+      try {
+        const document = await apiRequest("/api/oubio/run", canvasDocumentSchema, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ request: normalized }),
+        });
+        await replaceDocument(document);
+        const successBlock = document.blocks.find(
+          (block) => block.type === "change_receipt",
+        );
+        if (successBlock?.type === "change_receipt" && successBlock.entityId) {
+          notifyInvoiceUpdated(successBlock.entityId);
+        }
+        if (document.status === "SUCCESS" || document.status === "AWAITING_INPUT") {
+          notifyHistoryChanged();
+        }
+        return true;
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : t("workspace.networkError");
+        await replaceDocument(composeErrorSurface(message, true));
+        return false;
+      } finally {
+        inFlightRef.current = false;
+        setPlanning(false);
+        setStatusLabel(undefined);
+      }
     },
-    [handleSubmit],
+    [replaceDocument, notifyHistoryChanged, notifyInvoiceUpdated],
+  );
+
+  const handleFormSubmit = useCallback(
+    async (values: Record<string, string | number>) => {
+      if (inFlightRef.current) return;
+      const parsed = numericFormSchema.safeParse({
+        accountId: String(values.accountId ?? ""),
+        amount: String(values.amount ?? ""),
+        issuedAt: String(values.issuedAt ?? ""),
+        dueAt: String(values.dueAt ?? ""),
+        status: String(values.status ?? "Pending"),
+        description: String(values.description ?? ""),
+      });
+
+      if (!parsed.success) {
+        const message = parsed.error.issues[0]?.message ?? t("errors.validationError");
+        await replaceDocument(composeErrorSurface(message, false));
+        return;
+      }
+
+      const cents = parseCents(parsed.data.amount);
+      if (cents === null || cents <= 0) {
+        await replaceDocument(
+          composeErrorSurface(t("errors.createInvoiceAmountInvalid"), false),
+        );
+        return;
+      }
+
+      inFlightRef.current = true;
+      setPlanning(true);
+      setStatusLabel(t("workspace.executingStatus"));
+      try {
+        const result = await apiRequest(
+          "/api/oubio/forms/invoice",
+          invoiceFormDataSchema,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              accountId: parsed.data.accountId,
+              amount: parsed.data.amount,
+              amountCents: cents,
+              status: parsed.data.status,
+              issuedAt: parsed.data.issuedAt,
+              dueAt: parsed.data.dueAt,
+              description: parsed.data.description,
+            }),
+          },
+        );
+        saveCanvasReference(window.sessionStorage, {
+          kind: "action",
+          actionLogId: result.actionLogId,
+        });
+        await replaceDocument(result.document);
+        const successBlock = result.document.blocks.find(
+          (block) => block.type === "change_receipt",
+        );
+        if (successBlock?.type === "change_receipt" && successBlock.entityId) {
+          notifyInvoiceUpdated(successBlock.entityId);
+        }
+        notifyHistoryChanged();
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : t("workspace.networkError");
+        await replaceDocument(composeErrorSurface(message, true));
+      } finally {
+        inFlightRef.current = false;
+        setPlanning(false);
+        setStatusLabel(undefined);
+      }
+    },
+    [replaceDocument, notifyHistoryChanged, notifyInvoiceUpdated],
+  );
+
+  const handleRetry = useCallback(() => {
+    if (lastCommand) void handleSubmit(lastCommand);
+  }, [lastCommand, handleSubmit]);
+
+  const restoreEmptyDocument = useCallback(() => {
+    clearCanvasReference(window.sessionStorage);
+    void replaceDocument(EMPTY_DOC);
+  }, [replaceDocument]);
+
+  const clearInvoiceFilters = useCallback(() => {
+    void handleSubmit("Show overdue invoices");
+  }, [handleSubmit]);
+
+  const handleViewInCrm = useCallback(
+    (block: CanvasBlock | undefined) => {
+      if (!block || block.type !== "change_receipt") return;
+      const invoiceId = block.entityId;
+      if (invoiceId) {
+        router.push(`/crm/invoices?focus=${encodeURIComponent(invoiceId)}`);
+      } else {
+        router.push("/crm/invoices");
+      }
+    },
+    [router],
   );
 
   return (
     <>
       <CanvasViewport document={currentDoc}>
-        <CanvasRenderer doc={currentDoc} onTaskClick={handleTaskClick} />
+        <div
+          className={`transition-opacity duration-100 ${replacing ? "opacity-60" : "opacity-100"}`}
+        >
+          <CanvasRenderer
+            key={currentDoc.id}
+            doc={currentDoc}
+            onTaskClick={handleSubmit}
+            onRetry={handleRetry}
+            onClearFilters={clearInvoiceFilters}
+            onFormCancel={restoreEmptyDocument}
+            onFormSubmit={handleFormSubmit}
+            onViewInCrm={(block) => handleViewInCrm(block)}
+            loading={planning}
+          />
+        </div>
       </CanvasViewport>
       <CommandDock
         onSubmit={handleSubmit}
         disabled={planning}
         statusLabel={statusLabel}
       />
+      <div className="sr-only" role="status" aria-live="polite">
+        {liveAnnouncement}
+      </div>
     </>
   );
 }

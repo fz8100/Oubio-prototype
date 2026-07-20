@@ -28,15 +28,19 @@ export function RevenueTrendChart() {
             data={REVENUE_HISTORY}
             margin={{ top: 5, right: 10, bottom: 5, left: 0 }}
           >
-            <CartesianGrid strokeDasharray="3 3" stroke="#e4e9f0" vertical={false} />
+            <CartesianGrid
+              strokeDasharray="3 3"
+              stroke="var(--border)"
+              vertical={false}
+            />
             <XAxis
               dataKey="month"
-              tick={{ fontSize: 12, fill: "#8d98a7" }}
-              axisLine={{ stroke: "#e4e9f0" }}
+              tick={{ fontSize: 12, fill: "var(--text-tertiary)" }}
+              axisLine={{ stroke: "var(--border)" }}
               tickLine={false}
             />
             <YAxis
-              tick={{ fontSize: 12, fill: "#8d98a7" }}
+              tick={{ fontSize: 12, fill: "var(--text-tertiary)" }}
               axisLine={false}
               tickLine={false}
               tickFormatter={(v: number) => `$${(v / 1000).toFixed(0)}k`}
@@ -44,8 +48,8 @@ export function RevenueTrendChart() {
             <Tooltip
               contentStyle={{
                 borderRadius: "10px",
-                border: "1px solid #e4e9f0",
-                boxShadow: "0 18px 45px rgba(34,48,65,0.16)",
+                border: "1px solid var(--border)",
+                boxShadow: "var(--shadow-popover)",
               }}
               formatter={(value: number) => [`$${value.toLocaleString()}`, undefined]}
             />
@@ -54,18 +58,18 @@ export function RevenueTrendChart() {
               type="monotone"
               dataKey="invoiced"
               name={t("crmDashboard.totalInvoiced")}
-              stroke="#12282d"
+              stroke="var(--accent)"
               strokeWidth={2}
-              dot={{ r: 3, fill: "#12282d" }}
+              dot={{ r: 3, fill: "var(--accent)" }}
               activeDot={{ r: 5 }}
             />
             <Line
               type="monotone"
               dataKey="collected"
               name={t("crmDashboard.totalCollected")}
-              stroke="#3d8bfd"
+              stroke="var(--blue)"
               strokeWidth={2}
-              dot={{ r: 3, fill: "#3d8bfd" }}
+              dot={{ r: 3, fill: "var(--blue)" }}
               activeDot={{ r: 5 }}
             />
           </LineChart>

@@ -27,28 +27,28 @@ export function InvoiceStatusOverview({ metrics }: InvoiceStatusOverviewProps) {
       status: "Pending",
       count: metrics.pendingCount,
       amountCents: metrics.pendingAmountCents,
-      color: "#3d8bfd",
+      color: "var(--blue)",
       href: "/crm/invoices?status=Pending",
     },
     {
       status: "Overdue",
       count: metrics.overdueCount,
       amountCents: metrics.overdueAmountCents,
-      color: "#d9485f",
+      color: "var(--red)",
       href: "/crm/invoices?status=Overdue",
     },
     {
       status: "Paid",
       count: metrics.paidCount,
       amountCents: metrics.paidAmountCents,
-      color: "#1fa76f",
+      color: "var(--green)",
       href: "/crm/invoices?status=Paid",
     },
     {
       status: "Draft",
       count: metrics.draftCount,
       amountCents: metrics.draftAmountCents,
-      color: "#8d98a7",
+      color: "var(--text-tertiary)",
       href: "/crm/invoices?status=Draft",
     },
   ];
@@ -70,12 +70,12 @@ export function InvoiceStatusOverview({ metrics }: InvoiceStatusOverviewProps) {
             <div className="mb-1.5 flex items-center justify-between">
               <StatusBadge status={row.status} />
               <div className="flex items-center gap-3">
-                <span className="text-[14px] font-medium text-text-primary">
+                <Typography variant="body" as="span" className="font-medium">
                   {row.count}
-                </span>
-                <span className="text-[13px] text-text-secondary">
+                </Typography>
+                <Typography variant="caption" as="span">
                   {formatCentsCompact(row.amountCents)}
-                </span>
+                </Typography>
               </div>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">

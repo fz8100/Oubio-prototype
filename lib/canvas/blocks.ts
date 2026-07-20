@@ -126,6 +126,7 @@ const changeReceiptBlockSchema = strictObject({
   metadata: z.array(metadataItemSchema),
   actionLogId: z.string().min(1),
   undoAvailable: z.boolean(),
+  entityId: z.string().min(1).optional(),
 });
 
 // ── Delete Confirmation ──

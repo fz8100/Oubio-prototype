@@ -119,10 +119,10 @@ Seed exact records from specification Section 6.2, preserving invoice number, ac
 ## Codex acceptance record
 
 ```text
-Status: NOT REVIEWED
-Requirements checked:
-Defects fixed:
-Commands/results:
-Residual risks:
-Reviewer/date:
+Status: ACCEPTED
+Requirements checked: S01-001 through S01-045, exact fixtures and aggregates, query/API validation, clean bootstrap, repeat reset, relation restriction, rollback, numbering, and failure-state coverage.
+Defects fixed: Absent SQLite bootstrap; transactional rollback verification; exact relationship/date snapshots; isolated test database; strict unknown/duplicate/unsafe query rejection; route-ID validation; shared date conversion; precise Prisma relation verification; deterministic sprint acceptance harness.
+Commands/results: format:check PASS; lint PASS; typecheck PASS; unit/integration tests PASS (193/193); sprint:01:verify PASS against a confirmed-absent database and repeated reset; demo:verify PASS; production build PASS; focused Playwright smoke PASS (1/1).
+Residual risks: Prisma package.json seed configuration emits a Prisma 7 deprecation warning but does not affect current runtime correctness.
+Reviewer/date: Codex / 2026-07-19
 ```

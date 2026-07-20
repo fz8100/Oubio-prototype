@@ -10,13 +10,18 @@ interface Column<T> {
   cell: (row: T) => React.ReactNode;
 }
 
-interface TableProps<T> {
+export interface TableProps<T> {
   columns: Column<T>[];
   rows: T[];
   getRowId: (row: T, index: number) => string;
   emptyMessage: string;
   onRowClick?: (row: T) => void;
   className?: string;
+  rowAttrs?: (row: T) => Record<string, string | boolean>;
+}
+
+export function DataTable<T>(props: TableProps<T>) {
+  return <Table {...props} />;
 }
 
 export function Table<T>({
@@ -26,6 +31,7 @@ export function Table<T>({
   emptyMessage,
   onRowClick,
   className = "",
+  rowAttrs,
 }: TableProps<T>) {
   if (rows.length === 0) {
     return (
@@ -61,13 +67,17 @@ export function Table<T>({
           {rows.map((row, index) => (
             <tr
               key={getRowId(row, index)}
+              {...(rowAttrs ? rowAttrs(row) : {})}
               className={`border-b border-border transition-colors duration-150 ${onRowClick ? "cursor-pointer hover:bg-surface-subtle" : ""}`}
               onClick={() => onRowClick?.(row)}
               tabIndex={onRowClick ? 0 : undefined}
               onKeyDown={
                 onRowClick
                   ? (event) => {
-                      if (event.key === "Enter" || event.key === " ") {
+                      if (
+                        (event.key === "Enter" || event.key === " ") &&
+                        event.target === event.currentTarget
+                      ) {
                         event.preventDefault();
                         onRowClick(row);
                       }

@@ -8,6 +8,8 @@ import { formatCentsCompact } from "@/lib/money";
 import { formatDateShort } from "@/lib/dates";
 import { t } from "@/locales";
 import type { AccountRow } from "@/lib/queries/accounts";
+import { Button } from "@/components/ui/Button";
+import { Typography } from "@/components/ui/Typography";
 
 interface AccountsTableProps {
   accounts: AccountRow[];
@@ -25,8 +27,12 @@ export function AccountsTable({ accounts, onEdit }: AccountsTableProps) {
             {row.name.charAt(0)}
           </div>
           <div className="flex flex-col">
-            <span className="text-[14px] font-medium text-text-primary">{row.name}</span>
-            <span className="text-[12px] text-text-tertiary">{row.contactEmail}</span>
+            <Typography variant="body" as="span" className="font-medium">
+              {row.name}
+            </Typography>
+            <Typography variant="caption" as="span">
+              {row.contactEmail}
+            </Typography>
           </div>
         </div>
       ),
@@ -72,15 +78,17 @@ export function AccountsTable({ accounts, onEdit }: AccountsTableProps) {
       id: "actions",
       label: t("common.actions"),
       cell: (row: AccountRow) => (
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={(e) => {
             e.stopPropagation();
             onEdit(row);
           }}
-          className="focus-visible:ring-accent/50 rounded-md px-2.5 py-1 text-[13px] font-medium text-text-secondary transition-colors hover:bg-surface-subtle hover:text-text-primary focus-visible:outline-none focus-visible:ring-2"
+          aria-label={`${t("common.edit")} ${row.name}`}
         >
           {t("common.edit")}
-        </button>
+        </Button>
       ),
     },
   ];

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { Typography } from "@/components/ui/Typography";
 import { Button } from "@/components/ui/Button";
@@ -23,6 +23,11 @@ export function DeleteConfirmationSurface({
   loading,
 }: Props) {
   const [acknowledged, setAcknowledged] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    cancelRef.current?.focus();
+  }, [block.id]);
 
   return (
     <Card padding="md" className="border-semantic-red/30">
@@ -63,7 +68,13 @@ export function DeleteConfirmationSurface({
       </Typography>
 
       <div className="flex items-center gap-3">
-        <Button variant="secondary" size="md" onClick={onCancel} disabled={loading}>
+        <Button
+          ref={cancelRef}
+          variant="secondary"
+          size="md"
+          onClick={onCancel}
+          disabled={loading}
+        >
           {block.cancelLabel}
         </Button>
         <Button

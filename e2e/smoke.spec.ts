@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { resetDemoData } from "./reset-demo";
+
+test.beforeEach(resetDemoData);
 
 test("renders the localized foundation smoke page", async ({ page }) => {
   await page.goto("/");

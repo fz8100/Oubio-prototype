@@ -32,6 +32,7 @@ const invoiceStatusEnum = z.enum(["Draft", "Pending", "Overdue", "Paid"]);
 export const invoiceSnapshotSchema = z
   .object({
     schemaVersion: z.literal(SNAPSHOT_SCHEMA_VERSION),
+    invoiceNumber: z.string().min(1).optional(),
     accountId: z.string().min(1),
     amountCents: z.number().int().nonnegative().safe(),
     status: invoiceStatusEnum,

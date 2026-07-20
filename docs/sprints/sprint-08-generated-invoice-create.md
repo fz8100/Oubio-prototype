@@ -20,21 +20,21 @@ Accepted Sprints 01, 06 and 07.
 
 `Create an invoice for Northstar Labs for $8,500 due August 15 for onboarding support.`
 
-- [ ] Intent CREATE_INVOICE_FORM.
-- [ ] Operation prepare_invoice_create.
-- [ ] Arguments accountName Northstar Labs, amountCents 850000, dueAt 2026-08-15, description `Onboarding support`.
-- [ ] Presentation invoice_create_form.
-- [ ] Deterministic parser handles exact/close punctuation and year inference from fixed demo time.
+- [x] Intent CREATE_INVOICE_FORM.
+- [x] Operation prepare_invoice_create.
+- [x] Arguments accountName Northstar Labs, amountCents 850000, dueAt 2026-08-15, description `Onboarding support`.
+- [x] Presentation invoice_create_form.
+- [x] Deterministic parser handles exact/close punctuation and year inference from fixed demo time.
 
 ## Generated form
 
-- [ ] Server resolves live Northstar account and supplies all account select options.
-- [ ] Prefill Northstar, `$8,500`, Aug 15 2026, `Onboarding support`.
-- [ ] Default issued date to 2026-07-18 from getAppNow.
-- [ ] Default status Pending.
-- [ ] Display a real controlled editable form; the user can change every displayed value.
-- [ ] Required fields have labels, help/errors and correct input types.
-- [ ] Submit label `Create invoice`; optional secondary Cancel is functional.
+- [x] Server resolves live Northstar account and supplies all account select options.
+- [x] Prefill Northstar, `$8,500`, Aug 15 2026, `Onboarding support`.
+- [x] Default issued date to 2026-07-18 from getAppNow.
+- [x] Default status Pending.
+- [x] Display a real controlled editable form; the user can change every displayed value.
+- [x] Required fields have labels, help/errors and correct input types.
+- [x] Submit label `Create invoice`; optional secondary Cancel is functional.
 
 ## Validation
 
@@ -48,31 +48,31 @@ Accepted Sprints 01, 06 and 07.
 
 ## Form API and transaction
 
-- [ ] `POST /api/oubio/forms/invoice` accepts only editable invoice fields.
-- [ ] Server supplies ID, number, version, timestamps and ActionLog metadata.
-- [ ] Allocate max numeric suffix for `INV-2026-*` + 1 inside transaction.
-- [ ] First clean-reset creation is `INV-2026-1055`.
-- [ ] Create Invoice version 1 and CREATE ActionLog atomically.
-- [ ] CREATE log: beforeState null, validated afterState, versionAtExecution 1, EXECUTED, undoAvailable true.
-- [ ] If unique number insert conflicts, retry allocation once in a new transaction; otherwise safe Error.
-- [ ] Failure cannot leave invoice without log or successful log without invoice.
-- [ ] Prevent duplicate browser submission.
+- [x] `POST /api/oubio/forms/invoice` accepts only editable invoice fields.
+- [x] Server supplies ID, number, version, timestamps and ActionLog metadata.
+- [x] Allocate max numeric suffix for `INV-2026-*` + 1 inside transaction.
+- [x] First clean-reset creation is `INV-2026-1055`.
+- [x] Create Invoice version 1 and CREATE ActionLog atomically.
+- [x] CREATE log: beforeState null, validated afterState, versionAtExecution 1, EXECUTED, undoAvailable true.
+- [x] If unique number insert conflicts, retry allocation once in a new transaction; otherwise safe Error.
+- [x] Failure cannot leave invoice without log or successful log without invoice.
+- [x] Prevent duplicate browser submission.
 
 ## Receipt
 
-- [ ] Replace form with ChangeReceipt operation CREATE.
-- [ ] Show success icon, Invoice badge, new invoice number, Northstar, amount, Pending, issue/due date and timestamp.
-- [ ] Show Undo and View in CRM.
-- [ ] View in CRM opens created invoice context.
-- [ ] Persist only actionLogId Canvas reference.
-- [ ] Invalidate invoices, dashboard, Northstar aggregates and History.
+- [x] Replace form with ChangeReceipt operation CREATE.
+- [x] Show success icon, Invoice badge, new invoice number, Northstar, amount, Pending, issue/due date and timestamp.
+- [x] Show Undo and View in CRM.
+- [x] View in CRM opens created invoice context.
+- [x] Persist only actionLogId Canvas reference.
+- [x] Invalidate invoices, dashboard, Northstar aggregates and History.
 
 ## Create undo eligibility logic
 
-- [ ] Eligible only when current created record exists and version equals versionAtExecution.
-- [ ] Later edit blocks automatic deletion and requires manual review.
-- [ ] Domain tests cover eligible, edited, already deleted and already reverted cases.
-- [ ] Do not expose incomplete Undo UI as working; wire it in Sprint 10.
+- [x] Eligible only when current created record exists and version equals versionAtExecution.
+- [x] Later edit blocks automatic deletion and requires manual review.
+- [x] Domain tests cover eligible, edited, already deleted and already reverted cases.
+- [x] Do not expose incomplete Undo UI as working; wire it in Sprint 10.
 
 ## States/tests
 
@@ -86,11 +86,11 @@ Accepted Sprints 01, 06 and 07.
 
 ## Exit gate
 
-- [ ] Exact command produces correct editable prefill.
-- [ ] Edited values persist correctly.
-- [ ] Invoice and ActionLog are atomic and deterministic.
-- [ ] Receipt/history count/cache refresh are correct.
-- [ ] Codex verifies no planner/browser field bypasses server validation.
+- [x] Exact command produces correct editable prefill.
+- [x] Edited values persist correctly.
+- [x] Invoice and ActionLog are atomic and deterministic.
+- [x] Receipt/history count/cache refresh are correct.
+- [x] Codex verifies no planner/browser field bypasses server validation.
 
 ## Codex acceptance record
 

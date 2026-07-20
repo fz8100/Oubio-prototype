@@ -3,9 +3,11 @@
 import React, { useState, useRef } from "react";
 import { ArrowUp, Loader2 } from "lucide-react";
 import { t } from "@/locales";
+import { Button } from "@/components/ui/Button";
+import { Typography } from "@/components/ui/Typography";
 
 interface CommandDockProps {
-  onSubmit: (command: string) => void;
+  onSubmit: (command: string) => Promise<boolean>;
   disabled?: boolean;
   statusLabel?: string;
 }
@@ -18,17 +20,17 @@ export function CommandDock({
   const [input, setInput] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     const trimmed = input.trim();
     if (!trimmed || disabled) return;
-    onSubmit(trimmed);
-    setInput("");
+    const succeeded = await onSubmit(trimmed);
+    if (succeeded) setInput("");
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
       e.preventDefault();
-      handleSubmit();
+      void handleSubmit();
     }
   };
 
@@ -37,9 +39,13 @@ export function CommandDock({
       {statusLabel && (
         <div className="mb-2 flex items-center gap-2">
           <Loader2 className="h-3.5 w-3.5 animate-spin text-semantic-blue" />
-          <span className="text-[12px] font-medium text-semantic-blue">
+          <Typography
+            variant="caption"
+            as="span"
+            className="font-medium text-semantic-blue"
+          >
             {statusLabel}
-          </span>
+          </Typography>
         </div>
       )}
       <div className="mx-auto flex max-w-3xl items-center gap-3 rounded-xl border border-border bg-surface px-4 py-2 shadow-sm">
@@ -58,18 +64,20 @@ export function CommandDock({
           <kbd className="hidden rounded-md border border-border bg-surface-subtle px-1.5 py-0.5 text-[11px] text-text-tertiary md:inline-block">
             {t("workspace.keyboardHint")}
           </kbd>
-          <button
-            onClick={handleSubmit}
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => void handleSubmit()}
             disabled={disabled || !input.trim()}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
-            aria-label="Run command"
+            className="h-10 min-h-10 w-10 min-w-10 rounded-full p-0"
+            aria-label={t("workspace.runCommand")}
           >
             {disabled ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <ArrowUp className="h-4 w-4" />
             )}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

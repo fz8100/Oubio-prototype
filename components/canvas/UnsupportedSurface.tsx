@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { Typography } from "@/components/ui/Typography";
 import { HelpCircle } from "lucide-react";
 import type { CanvasBlock } from "@/lib/canvas/blocks";
+import { t } from "@/locales";
 
 interface Props {
   block: Extract<CanvasBlock, { type: "unsupported" }>;
@@ -25,12 +26,14 @@ export function UnsupportedSurface({ block }: Props) {
       {block.examples.length > 0 && (
         <div className="mb-4 text-left">
           <Typography variant="caption" className="mb-2 block font-medium">
-            Try something like:
+            {t("canvas.tryExamples")}
           </Typography>
           <ul className="list-inside list-disc space-y-1">
             {block.examples.map((ex, i) => (
-              <li key={i} className="text-[13px] text-text-secondary">
-                {ex}
+              <li key={i}>
+                <Typography variant="body-small" as="span">
+                  {ex}
+                </Typography>
               </li>
             ))}
           </ul>

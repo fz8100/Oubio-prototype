@@ -99,10 +99,10 @@ Sprint 00 primitives/localization. Sprint 01 may proceed independently but must 
 ## Codex acceptance record
 
 ```text
-Status: NOT REVIEWED
-Requirements checked:
-Defects fixed:
-Commands/results:
-Visual comparison notes:
-Reviewer/date:
+Status: ACCEPTED
+Requirements checked: S02-001 through S02-030, shared component inventory, route/active-state semantics, keyboard tooltips, unavailable controls, History dialog behavior, reduced motion, responsive widths, and visual baselines.
+Defects fixed: Functional global-search submission; mounted accessible History drawer with focus trap/restoration; explicit unavailable Help/Notifications/Settings behavior; 44px controls; complete wordmark/font usage; AppBackground and DataTable inventory; uncapped responsive frame; centralized chart colors; production-mode E2E isolation; deterministic semantic locators and 1440/1920 screenshots.
+Commands/results: format:check PASS; lint PASS; typecheck PASS; focused component tests PASS (21/21); production Playwright suite PASS (17/17); 375/768/1440/1920 overflow and required-action checks PASS; 1440/1920 screenshots generated and repeat-verified.
+Visual comparison notes: Matches the reference's orange-to-blue framing, bright rounded host shell, narrow icon rail, restrained borders/shadows, generous whitespace, and dark selected navigation treatment while preserving the Oubio Workspace content model.
+Reviewer/date: Codex / 2026-07-19
 ```

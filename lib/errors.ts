@@ -31,6 +31,7 @@ export type ErrorCode =
   | "ALREADY_USED"
   | "UNSUPPORTED"
   | "PLANNER_INVALID"
+  | "INVOICE_NUMBER_COLLISION"
   | "INTERNAL_ERROR";
 
 const HTTP_STATUS_BY_CODE: Record<ErrorCode, number> = {
@@ -42,6 +43,7 @@ const HTTP_STATUS_BY_CODE: Record<ErrorCode, number> = {
   ALREADY_USED: 409,
   UNSUPPORTED: 422,
   PLANNER_INVALID: 422,
+  INVOICE_NUMBER_COLLISION: 409,
   INTERNAL_ERROR: 500,
 };
 
@@ -63,6 +65,8 @@ function safeMessage(code: ErrorCode): string {
       return t("errors.unsupported");
     case "PLANNER_INVALID":
       return t("errors.plannerInvalid");
+    case "INVOICE_NUMBER_COLLISION":
+      return t("errors.createInvoiceNumberCollision");
     case "INTERNAL_ERROR":
       return t("errors.internalError");
   }
@@ -118,4 +122,8 @@ export function conflict(internalMessage: string): AppError {
 
 export function validationError(internalMessage: string): AppError {
   return new AppError("VALIDATION_ERROR", internalMessage);
+}
+
+export function ambiguous(internalMessage: string): AppError {
+  return new AppError("AMBIGUOUS", internalMessage);
 }

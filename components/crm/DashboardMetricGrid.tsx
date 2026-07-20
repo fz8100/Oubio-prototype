@@ -19,6 +19,14 @@ export function DashboardMetricGrid({ metrics }: DashboardMetricGridProps) {
         supportingText={t("crmDashboard.comparison")}
         icon="trend"
         semantic="positive"
+        sparklineData={[
+          { value: 50000 },
+          { value: 51000 },
+          { value: 52000 },
+          { value: 54000 },
+          { value: 56000 },
+          { value: 58300 },
+        ]}
       />
       <MetricCard
         label={t("crmDashboard.outstandingReceivables")}

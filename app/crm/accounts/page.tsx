@@ -1,12 +1,17 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
+import React, { Suspense, useCallback, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Typography } from "@/components/ui/Typography";
 import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Select";
+import { ToastContainer, type ToastData } from "@/components/ui/Toast";
 import { SearchField } from "@/components/shell/SearchField";
 import { AccountsTable } from "@/components/crm/accounts/AccountsTable";
 import { EditAccountDialog } from "@/components/crm/accounts/EditAccountDialog";
 import { useAccounts, useUpdateAccount } from "@/hooks/useAccounts";
+import { apiGet } from "@/lib/api-client";
+import { accountRowSchema } from "@/lib/api-schemas";
 import { t } from "@/locales";
 import type { AccountRow } from "@/lib/queries/accounts";
 import type { AccountUpdatePayload } from "@/hooks/useAccounts";
@@ -17,14 +22,39 @@ const STATUS_CHIPS = [
   { key: "At Risk", label: t("accounts.filterAtRisk") },
   { key: "Lead", label: t("accounts.filterLead") },
   { key: "Churned", label: t("accounts.filterChurned") },
-];
+] as const;
 
-export default function CrmAccountsPage() {
-  const [statusFilter, setStatusFilter] = useState("");
-  const [search, setSearch] = useState("");
+const VALID_STATUSES = new Set<string>(STATUS_CHIPS.map((item) => item.key));
+const VALID_SORTS = new Set(["name_asc", "name_desc", "mrr_desc", "mrr_asc"]);
+
+function CrmAccountsPageContent() {
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
+  const requestedStatus = searchParams.get("status") ?? "";
+  const requestedSort = searchParams.get("sort") ?? "name_asc";
+  const statusFilter = VALID_STATUSES.has(requestedStatus) ? requestedStatus : "";
+  const sortBy = VALID_SORTS.has(requestedSort) ? requestedSort : "name_asc";
+  const search = searchParams.get("search") ?? "";
+  const normalizedSearch = search.trim().replace(/\s+/g, " ");
+
   const [editingAccount, setEditingAccount] = useState<AccountRow | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [sortBy, setSortBy] = useState("name_asc");
+  const [toasts, setToasts] = useState<ToastData[]>([]);
+  const editTriggerRef = useRef<HTMLElement | null>(null);
+
+  const updateUrl = useCallback(
+    (updates: Record<string, string>) => {
+      const next = new URLSearchParams(searchParams.toString());
+      for (const [key, value] of Object.entries(updates)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+      const query = next.toString();
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    },
+    [pathname, router, searchParams],
+  );
 
   const {
     data: accounts,
@@ -33,13 +63,15 @@ export default function CrmAccountsPage() {
     refetch,
   } = useAccounts({
     status: statusFilter || undefined,
-    search: search || undefined,
+    search: normalizedSearch || undefined,
     sortBy,
   });
-
   const updateMutation = useUpdateAccount();
 
   const handleEdit = useCallback((account: AccountRow) => {
+    if (document.activeElement instanceof HTMLElement) {
+      editTriggerRef.current = document.activeElement;
+    }
     setEditingAccount(account);
     setDialogOpen(true);
   }, []);
@@ -47,9 +79,24 @@ export default function CrmAccountsPage() {
   const handleSave = useCallback(
     async (id: string, payload: AccountUpdatePayload) => {
       await updateMutation.mutateAsync({ id, data: payload });
+      setToasts([
+        {
+          id: "account-updated",
+          message: t("accounts.saveSuccess"),
+          variant: "success",
+        },
+      ]);
     },
     [updateMutation],
   );
+
+  const handleReload = useCallback(async (id: string) => {
+    const account = await apiGet(
+      `/api/accounts/${encodeURIComponent(id)}`,
+      accountRowSchema,
+    );
+    setEditingAccount(account);
+  }, []);
 
   const handleClose = useCallback(() => {
     setDialogOpen(false);
@@ -63,7 +110,7 @@ export default function CrmAccountsPage() {
           {t("common.error")}
         </Typography>
         <Typography variant="body-small" className="mb-4">
-          {(error as Error).message}
+          {error.message}
         </Typography>
         <Button variant="primary" size="sm" onClick={() => refetch()}>
           {t("common.retry")}
@@ -72,89 +119,109 @@ export default function CrmAccountsPage() {
     );
   }
 
+  const hasFilters = Boolean(statusFilter || normalizedSearch);
+
   return (
     <div>
-      {/* Page header */}
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <Typography variant="page-title">{t("accounts.title")}</Typography>
-          <Typography variant="body-small" className="mt-1">
-            {t("accounts.accountCount", { count: accounts?.length ?? 0 })}
-          </Typography>
-        </div>
+      <div className="mb-6">
+        <Typography variant="page-title">{t("accounts.title")}</Typography>
+        <Typography variant="body-small" className="mt-1">
+          {t("accounts.accountCount", { count: accounts?.length ?? 0 })}
+        </Typography>
       </div>
 
-      {/* Search and sort */}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <SearchField
           placeholder={t("accounts.searchPlaceholder")}
           value={search}
-          onChange={setSearch}
-          className="w-full sm:w-64"
+          onChange={(value) => updateUrl({ search: value })}
+          className="w-full sm:w-72"
         />
-        <select
+        <Select
+          label={t("accounts.sortLabel")}
           value={sortBy}
-          onChange={(e) => setSortBy(e.target.value)}
-          className="focus:ring-accent/50 rounded-md border border-border bg-surface px-3 py-2 text-[13px] text-text-primary transition-colors focus:outline-none focus:ring-2"
-          aria-label="Sort accounts"
-        >
-          <option value="name_asc">Name (A-Z)</option>
-          <option value="name_desc">Name (Z-A)</option>
-          <option value="mrr_desc">MRR (High-Low)</option>
-          <option value="mrr_asc">MRR (Low-High)</option>
-        </select>
+          onChange={(event) => updateUrl({ sort: event.target.value })}
+          className="sm:min-w-48"
+          options={[
+            { value: "name_asc", label: t("accounts.sortNameAsc") },
+            { value: "name_desc", label: t("accounts.sortNameDesc") },
+            { value: "mrr_desc", label: t("accounts.sortMrrDesc") },
+            { value: "mrr_asc", label: t("accounts.sortMrrAsc") },
+          ]}
+        />
       </div>
 
-      {/* Status chips */}
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div
+        className="mb-4 flex flex-wrap items-center gap-2"
+        role="group"
+        aria-label={t("accounts.statusFilterLabel")}
+      >
         {STATUS_CHIPS.map((chip) => {
           const isActive = statusFilter === chip.key;
           return (
-            <button
+            <Button
               key={chip.key}
-              onClick={() => {
-                setStatusFilter(chip.key);
-                setSearch("");
-              }}
-              className={`focus-visible:ring-accent/50 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 ${
-                isActive
-                  ? "bg-accent text-white"
-                  : "bg-surface text-text-secondary hover:bg-surface-subtle hover:text-text-primary"
-              }`}
-              aria-pressed={isActive ? true : undefined}
+              variant={isActive ? "primary" : "secondary"}
+              size="sm"
+              className="rounded-full"
+              onClick={() => updateUrl({ status: chip.key })}
+              aria-pressed={isActive}
             >
               {chip.label}
-            </button>
+            </Button>
           );
         })}
-        {statusFilter && (
-          <button
-            onClick={() => setStatusFilter("")}
-            className="rounded-full px-3.5 py-1.5 text-[13px] font-medium text-text-tertiary underline transition-colors hover:text-text-primary"
+        {hasFilters && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => updateUrl({ status: "", search: "" })}
           >
-            {t("common.clear")}
-          </button>
+            {t("common.clearFilters")}
+          </Button>
         )}
       </div>
 
-      {/* Table */}
       {isLoading ? (
-        <div className="animate-pulse space-y-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-12 rounded-lg bg-surface-subtle" />
+        <div className="animate-pulse space-y-3" aria-label={t("accounts.loading")}>
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div key={index} className="h-12 rounded-lg bg-surface-subtle" />
           ))}
         </div>
       ) : (
         <AccountsTable accounts={accounts ?? []} onEdit={handleEdit} />
       )}
 
-      {/* Edit dialog */}
       <EditAccountDialog
         account={editingAccount}
         open={dialogOpen}
         onClose={handleClose}
         onSave={handleSave}
+        onReload={handleReload}
+        restoreFocusRef={editTriggerRef}
+      />
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={(id) =>
+          setToasts((current) => current.filter((toast) => toast.id !== id))
+        }
       />
     </div>
+  );
+}
+
+export default function CrmAccountsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="animate-pulse space-y-3" aria-label={t("accounts.loading")}>
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div key={index} className="h-12 rounded-lg bg-surface-subtle" />
+          ))}
+        </div>
+      }
+    >
+      <CrmAccountsPageContent />
+    </Suspense>
   );
 }

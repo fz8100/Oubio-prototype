@@ -7,7 +7,11 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
   return (
     <AppShell
       topBar={
-        <TopBar variant="crm" title={t("crmDashboard.eyebrow")} subtitle="Oubio CRM" />
+        <TopBar
+          variant="crm"
+          title={t("crmDashboard.eyebrow")}
+          subtitle={t("common.crmName")}
+        />
       }
     >
       {children}

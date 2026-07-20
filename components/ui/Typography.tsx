@@ -12,7 +12,8 @@ type TypographyVariant =
   | "metric-value"
   | "caption";
 
-type TypographyElement = "h1" | "h2" | "h3" | "h4" | "p" | "span" | "div" | "label";
+type TypographyElement =
+  "h1" | "h2" | "h3" | "h4" | "p" | "span" | "div" | "label" | "dt" | "dd";
 
 const variantStyles: Record<TypographyVariant, string> = {
   "page-title": "text-[32px] md:text-[38px] font-medium text-text-primary",

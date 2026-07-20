@@ -6,28 +6,32 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Typography } from "@/components/ui/Typography";
+import { parseCents } from "@/lib/money";
 import { t } from "@/locales";
 import type { AccountRow } from "@/lib/queries/accounts";
 import type { AccountUpdatePayload } from "@/hooks/useAccounts";
+import { ApiError } from "@/lib/api-client";
 
 interface EditAccountDialogProps {
   account: AccountRow | null;
   open: boolean;
   onClose: () => void;
   onSave: (id: string, data: AccountUpdatePayload) => Promise<void>;
+  onReload: (id: string) => Promise<void>;
+  restoreFocusRef: React.RefObject<HTMLElement | null>;
 }
 
 const STATUS_OPTIONS = [
-  { label: "Lead", value: "Lead" },
-  { label: "Active", value: "Active" },
-  { label: "At Risk", value: "At Risk" },
-  { label: "Churned", value: "Churned" },
+  { label: t("accounts.filterLead"), value: "Lead" },
+  { label: t("accounts.filterActive"), value: "Active" },
+  { label: t("accounts.filterAtRisk"), value: "At Risk" },
+  { label: t("accounts.filterChurned"), value: "Churned" },
 ];
 
 const PLAN_OPTIONS = [
-  { label: "Starter", value: "Starter" },
-  { label: "Growth", value: "Growth" },
-  { label: "Scale", value: "Scale" },
+  { label: t("accounts.planStarter"), value: "Starter" },
+  { label: t("accounts.planGrowth"), value: "Growth" },
+  { label: t("accounts.planScale"), value: "Scale" },
 ];
 
 interface FormState {
@@ -55,6 +59,8 @@ export function EditAccountDialog({
   open,
   onClose,
   onSave,
+  onReload,
+  restoreFocusRef,
 }: EditAccountDialogProps) {
   const [form, setForm] = useState<FormState>({
     name: "",
@@ -69,6 +75,7 @@ export function EditAccountDialog({
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [hasConflict, setHasConflict] = useState(false);
 
   useEffect(() => {
     if (account && open) {
@@ -85,23 +92,24 @@ export function EditAccountDialog({
       });
       setErrors({});
       setSaveError(null);
+      setHasConflict(false);
     }
   }, [account, open]);
 
   const validate = (): FormErrors => {
     const errs: FormErrors = {};
-    if (!form.name.trim()) errs.name = "Required";
-    if (!form.industry.trim()) errs.industry = "Required";
-    if (!form.ownerName.trim()) errs.ownerName = "Required";
-    if (!form.contactName.trim()) errs.contactName = "Required";
+    if (!form.name.trim()) errs.name = t("accounts.validationRequired");
+    if (!form.industry.trim()) errs.industry = t("accounts.validationRequired");
+    if (!form.ownerName.trim()) errs.ownerName = t("accounts.validationRequired");
+    if (!form.contactName.trim()) errs.contactName = t("accounts.validationRequired");
     if (!form.contactEmail.trim()) {
-      errs.contactEmail = "Required";
+      errs.contactEmail = t("accounts.validationRequired");
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail)) {
-      errs.contactEmail = "Invalid email";
+      errs.contactEmail = t("accounts.validationEmail");
     }
-    const mrr = Number(form.mrrDollars.replace(/[$,]/g, ""));
-    if (isNaN(mrr) || mrr < 0) {
-      errs.mrrDollars = "Must be a valid non-negative number";
+    const mrr = parseCents(form.mrrDollars);
+    if (mrr === null || mrr < 0) {
+      errs.mrrDollars = t("accounts.validationMrr");
     }
     return errs;
   };
@@ -114,9 +122,10 @@ export function EditAccountDialog({
 
     setSaving(true);
     setSaveError(null);
+    setHasConflict(false);
 
     try {
-      const mrrCents = Math.round(Number(form.mrrDollars.replace(/[$,]/g, "")) * 100);
+      const mrrCents = parseCents(form.mrrDollars) ?? 0;
       await onSave(account.id, {
         name: form.name.trim(),
         industry: form.industry.trim(),
@@ -129,8 +138,11 @@ export function EditAccountDialog({
         expectedVersion: account.version,
       });
       onClose();
-    } catch (e) {
-      setSaveError(e instanceof Error ? e.message : "An unexpected error occurred");
+    } catch (error) {
+      setHasConflict(error instanceof ApiError && error.code === "CONFLICT");
+      setSaveError(
+        error instanceof Error ? error.message : t("accounts.unexpectedSaveError"),
+      );
     } finally {
       setSaving(false);
     }
@@ -150,6 +162,7 @@ export function EditAccountDialog({
       title={t("accounts.editAccount")}
       closeLabel={t("common.close")}
       width="w-full max-w-[640px]"
+      restoreFocusRef={restoreFocusRef}
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Input
@@ -187,7 +200,7 @@ export function EditAccountDialog({
           value={form.mrrDollars}
           onChange={(e) => updateField("mrrDollars", e.target.value)}
           error={errors.mrrDollars}
-          helpText="Enter dollar amount (e.g. 12500)"
+          helpText={t("accounts.mrrHelp")}
         />
         <Input
           label={t("accounts.primaryContact")}
@@ -197,6 +210,7 @@ export function EditAccountDialog({
         />
         <Input
           label={t("accounts.contactEmail")}
+          type="email"
           value={form.contactEmail}
           onChange={(e) => updateField("contactEmail", e.target.value)}
           error={errors.contactEmail}
@@ -209,9 +223,16 @@ export function EditAccountDialog({
         </Typography>
         <div className="flex items-center gap-3">
           {saveError && (
-            <Typography variant="caption" className="text-semantic-red">
-              {saveError}
-            </Typography>
+            <div className="flex items-center gap-2">
+              <Typography variant="caption" role="alert" className="text-semantic-red">
+                {saveError}
+              </Typography>
+              {hasConflict && account && (
+                <Button variant="ghost" size="sm" onClick={() => onReload(account.id)}>
+                  {t("accounts.reloadRecord")}
+                </Button>
+              )}
+            </div>
           )}
           <Button variant="secondary" size="md" onClick={onClose} disabled={saving}>
             {t("common.cancel")}
