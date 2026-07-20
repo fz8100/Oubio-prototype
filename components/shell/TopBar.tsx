@@ -3,7 +3,7 @@
 import React, { useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Bell, HelpCircle, History, Settings } from "lucide-react";
+import { ArrowUpRight, Bell, HelpCircle, Settings } from "lucide-react";
 import { SearchField } from "./SearchField";
 import { Button } from "@/components/ui/Button";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -14,26 +14,13 @@ interface TopBarProps {
   variant: "crm" | "workspace";
   title?: string;
   subtitle?: string;
-  historyCount?: number;
-  onHistoryClick?: () => void;
-  historyButtonRef?: React.RefObject<HTMLButtonElement | null>;
 }
 
 export function TopBar(props: TopBarProps) {
-  return props.variant === "workspace" ? (
-    <WorkspaceTopBar {...props} />
-  ) : (
-    <CrmTopBar {...props} />
-  );
+  return props.variant === "workspace" ? <WorkspaceTopBar {...props} /> : <CrmTopBar />;
 }
 
-function WorkspaceTopBar({
-  title,
-  subtitle,
-  historyCount,
-  onHistoryClick,
-  historyButtonRef,
-}: TopBarProps) {
+function WorkspaceTopBar({ title, subtitle }: TopBarProps) {
   return (
     <header className="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2 sm:px-6">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:gap-4">
@@ -59,29 +46,12 @@ function WorkspaceTopBar({
           {t("navigation.openCrm")}
           <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
         </Link>
-        <Tooltip content={t("navigation.history")}>
-          <Button
-            ref={historyButtonRef}
-            variant="ghost"
-            size="sm"
-            onClick={onHistoryClick}
-            className="relative min-w-11 px-0"
-            aria-label={t("navigation.history")}
-          >
-            <History className="h-4 w-4" aria-hidden="true" />
-            {historyCount !== undefined && historyCount > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] text-white">
-                {historyCount}
-              </span>
-            )}
-          </Button>
-        </Tooltip>
       </div>
     </header>
   );
 }
 
-function CrmTopBar({ title, subtitle }: TopBarProps) {
+function CrmTopBar() {
   const router = useRouter();
   const [searchValue, setSearchValue] = useState("");
   const submitSearch = useCallback(
@@ -95,16 +65,9 @@ function CrmTopBar({ title, subtitle }: TopBarProps) {
   return (
     <header className="flex min-h-16 items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2 sm:px-6">
       <div className="min-w-0">
-        {title && (
-          <Typography variant="section-title" className="truncate">
-            {title}
-          </Typography>
-        )}
-        {subtitle && (
-          <Typography variant="caption" className="hidden sm:block">
-            {subtitle}
-          </Typography>
-        )}
+        <Typography variant="section-title" className="truncate">
+          {t("common.crmName")}
+        </Typography>
       </div>
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">

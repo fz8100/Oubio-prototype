@@ -35,7 +35,8 @@
   "openInCrm": "View in CRM",
   "demoUserName": "Maya Chen",
   "demoUserRole": "Revenue Operations",
-  "crmName": "Oubio CRM",
+  "crmName": "Northstar CRM",
+  "crmShortName": "Northstar",
   "helpUnavailable": "Help is not available in this demo.",
   "notificationsUnavailable": "Notifications are not available in this demo."
 }

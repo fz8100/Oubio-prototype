@@ -678,7 +678,9 @@ Verification: lint ok, typecheck ok, 486/486 unit tests, build ok,
 
 DeepSeek V4 Flash: append observations, blockers, or out-of-scope findings below. Each entry must be one paragraph and start with `D<n>:` matching the task it was discovered in.
 
-_(empty at packet creation)_
+**Codex note (2026-07-20, before DeepSeek starts):** Task D1 is **RETRACTED**. The file `logo.svg.txt` is the Oubio brand mark and is now actively used by the app (commit history and `components/brand/OubioLogo.tsx`). The file has been moved to a proper location at `public/oubio-logo.svg` and an inline React component now wraps the same SVG geometry. Treat `logo.svg.txt` as **N/A**, not DONE. The DeepSeek V4 Flash packet should skip it. If the source file at the repo root is no longer referenced, leaving it in place is fine; removing it is optional and should not be in D1.
+
+**Codex note (2026-07-20, before DeepSeek starts):** Task P2-6 in `bugs/sprint-10-13-review.md` should be re-interpreted: instead of removing `logo.svg.txt`, the correct follow-up is the work already done in commit `d352183+` — move the SVG content to `public/oubio-logo.svg` and render it via `components/brand/OubioLogo.tsx`. Update the review file's P2-6 entry accordingly.
 
 ---
 

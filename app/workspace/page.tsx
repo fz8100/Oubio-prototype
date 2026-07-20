@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CanvasViewport } from "@/components/workspace/CanvasViewport";
 import { CanvasRenderer } from "@/components/canvas/CanvasRenderer";
 import { CommandDock } from "@/components/workspace/CommandDock";
+import { WorkspaceCanvasHeader } from "@/components/workspace/WorkspaceCanvasHeader";
 import { t } from "@/locales";
 import { canvasDocumentSchema, type CanvasDocument } from "@/lib/canvas/schema";
 import type { CanvasBlock } from "@/lib/canvas/blocks";
@@ -251,6 +252,7 @@ export default function WorkspacePage() {
 
   return (
     <>
+      <WorkspaceCanvasHeader />
       <CanvasViewport document={currentDoc}>
         <div
           className={`transition-opacity duration-100 ${replacing ? "opacity-60" : "opacity-100"}`}

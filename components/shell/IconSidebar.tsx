@@ -3,10 +3,10 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Building2, Receipt, Sparkles, Settings } from "lucide-react";
+import { LayoutDashboard, Building2, Receipt, Settings } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { Typography } from "@/components/ui/Typography";
 import { Button } from "@/components/ui/Button";
+import { OubioLogo } from "@/components/brand/OubioLogo";
 import { t } from "@/locales";
 
 const NAV_ITEMS = [
@@ -27,7 +27,7 @@ const NAV_ITEMS = [
   },
   {
     href: "/workspace" as const,
-    icon: <Sparkles className="h-5 w-5" />,
+    icon: <OubioLogo size={22} title={t("navigation.workspace")} />,
     label: "navigation.workspace" as const,
   },
 ];
@@ -45,14 +45,9 @@ export function IconSidebar() {
       className="flex w-[72px] shrink-0 flex-col items-center border-r border-border bg-surface py-3"
       aria-label={t("navigation.primary")}
     >
-      {/* Oubio wordmark */}
-      <div className="mb-6 mt-2 flex items-center justify-center">
-        <Typography variant="body-small" className="font-bold tracking-tight text-accent">
-          {t("common.appName")}
-        </Typography>
-      </div>
+      <div className="mt-6" aria-hidden="true" />
 
-      <div className="flex flex-1 flex-col items-center gap-5">
+      <div className="mt-6 flex flex-1 flex-col items-center gap-5">
         {NAV_ITEMS.map((item) => {
           const active = isActive(item.href);
           return (

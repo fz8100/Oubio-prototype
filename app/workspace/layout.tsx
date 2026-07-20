@@ -16,6 +16,7 @@ import { undoResponseDataSchema } from "@/app/api/oubio/undo/[actionLogId]/schem
 import { markOubioCachesDirty } from "@/lib/oubio-cache";
 import type { ActionLogListEntry } from "@/lib/queries/history";
 import type { HistoryDisplayItem } from "@/lib/history/format";
+import { WorkspaceHistoryProvider } from "./history-context";
 
 export default function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -123,30 +124,36 @@ export default function WorkspaceLayout({ children }: { children: React.ReactNod
   }, [reload, refreshCount]);
 
   return (
-    <AppShell
-      contentMode="workspace"
-      topBar={
-        <TopBar
-          variant="workspace"
-          onHistoryClick={() => handleOpenChange(true)}
-          historyCount={count}
-          historyButtonRef={historyButtonRef}
+    <AppShell contentMode="workspace" topBar={<TopBar variant="workspace" />}>
+      <WorkspaceHistoryProvider
+        value={{
+          open: historyOpen,
+          setOpen: handleOpenChange,
+          count,
+          buttonRef: historyButtonRef,
+          entries,
+          loading,
+          error,
+          reload,
+          viewInCanvas: handleViewInCanvas,
+          undo: handleUndo,
+          afterAction: handleAfterAction,
+        }}
+      >
+        {children}
+        <HistoryDrawer
+          open={historyOpen}
+          onClose={() => handleOpenChange(false)}
+          returnFocusRef={historyButtonRef}
+          entries={entries}
+          loading={loading}
+          error={error}
+          onRetry={reload}
+          onViewInCanvas={handleViewInCanvas}
+          onUndo={handleUndo}
+          onAfterAction={handleAfterAction}
         />
-      }
-    >
-      {children}
-      <HistoryDrawer
-        open={historyOpen}
-        onClose={() => handleOpenChange(false)}
-        returnFocusRef={historyButtonRef}
-        entries={entries}
-        loading={loading}
-        error={error}
-        onRetry={reload}
-        onViewInCanvas={handleViewInCanvas}
-        onUndo={handleUndo}
-        onAfterAction={handleAfterAction}
-      />
+      </WorkspaceHistoryProvider>
     </AppShell>
   );
 }
