@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api-client";
 import {
   CANVAS_REFERENCE_STORAGE_KEY,
+  LAST_COMMAND_STORAGE_KEY,
   clearStaleCanvasReference,
   loadCanvasReference,
   saveCanvasReference,
+  saveLastCommand,
+  loadLastCommand,
+  clearLastCommand,
 } from "@/lib/canvas/persistence";
 
 function createStorage() {
@@ -77,5 +81,39 @@ describe("Canvas reference persistence", () => {
       ),
     ).toBe(false);
     expect(retryableStorage.values.size).toBe(1);
+  });
+});
+
+describe("Last command persistence", () => {
+  it("round-trips a valid command across save and load", () => {
+    const storage = createStorage();
+    saveLastCommand(storage, "Mark invoice INV-2026-1047 as paid.");
+    expect(loadLastCommand(storage)).toBe("Mark invoice INV-2026-1047 as paid.");
+    expect(storage.values.has(LAST_COMMAND_STORAGE_KEY)).toBe(true);
+  });
+
+  it("returns null when no command is persisted", () => {
+    const storage = createStorage();
+    expect(loadLastCommand(storage)).toBeNull();
+  });
+
+  it.each([
+    "not-json",
+    JSON.stringify({ command: "" }),
+    JSON.stringify({ command: 42 }),
+    JSON.stringify({ payload: "x" }),
+  ])("clears malformed or forbidden persisted data: %s", (serialized) => {
+    const storage = createStorage();
+    storage.setItem(LAST_COMMAND_STORAGE_KEY, serialized);
+    expect(loadLastCommand(storage)).toBeNull();
+    expect(storage.values.has(LAST_COMMAND_STORAGE_KEY)).toBe(false);
+  });
+
+  it("clears the persisted command when clearLastCommand is called", () => {
+    const storage = createStorage();
+    saveLastCommand(storage, "Show pending invoices.");
+    expect(storage.values.has(LAST_COMMAND_STORAGE_KEY)).toBe(true);
+    clearLastCommand(storage);
+    expect(storage.values.has(LAST_COMMAND_STORAGE_KEY)).toBe(false);
   });
 });

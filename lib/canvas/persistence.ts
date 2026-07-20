@@ -9,6 +9,9 @@ export const persistedCanvasReferenceSchema = z.discriminatedUnion("kind", [
 export type PersistedCanvasReference = z.infer<typeof persistedCanvasReferenceSchema>;
 
 export const CANVAS_REFERENCE_STORAGE_KEY = "oubio.canvas.reference";
+export const LAST_COMMAND_STORAGE_KEY = "oubio.last.command";
+
+const lastCommandSchema = z.object({ command: z.string().min(1).max(2000) }).strict();
 
 export function saveCanvasReference(
   storage: Pick<Storage, "setItem">,
@@ -46,4 +49,33 @@ export function clearStaleCanvasReference(
   if (!(error instanceof ApiError) || error.code !== "NOT_FOUND") return false;
   clearCanvasReference(storage);
   return true;
+}
+
+export function saveLastCommand(
+  storage: Pick<Storage, "setItem">,
+  command: string,
+): void {
+  const validated = lastCommandSchema.parse({ command });
+  storage.setItem(LAST_COMMAND_STORAGE_KEY, JSON.stringify(validated));
+}
+
+export function loadLastCommand(
+  storage: Pick<Storage, "getItem" | "removeItem">,
+): string | null {
+  const serialized = storage.getItem(LAST_COMMAND_STORAGE_KEY);
+  if (!serialized) return null;
+
+  try {
+    const parsed = lastCommandSchema.safeParse(JSON.parse(serialized));
+    if (parsed.success) return parsed.data.command;
+  } catch {
+    // Invalid user-controlled session data is cleared below.
+  }
+
+  storage.removeItem(LAST_COMMAND_STORAGE_KEY);
+  return null;
+}
+
+export function clearLastCommand(storage: Pick<Storage, "removeItem">): void {
+  storage.removeItem(LAST_COMMAND_STORAGE_KEY);
 }
