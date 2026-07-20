@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Typography } from "@/components/ui/Typography";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -16,16 +17,24 @@ export default function HomePage() {
           <Badge variant="neutral">{t("demo.demoDataIndicator")}</Badge>
         </div>
         <div className="mt-6 flex justify-center gap-3">
-          <Button variant="primary" size="md" disabled>
+          <Button
+            variant="primary"
+            size="md"
+            disabled
+            aria-label={t("navigation.overviewDisabledHint")}
+            title={t("navigation.overviewDisabledHint")}
+          >
             <Typography variant="body" as="span" className="text-inherit">
               {t("navigation.overview")}
             </Typography>
           </Button>
-          <Button variant="secondary" size="md">
-            <Typography variant="body" as="span" className="text-inherit">
-              {t("navigation.workspace")}
-            </Typography>
-          </Button>
+          <Link href="/workspace" aria-label={t("navigation.openWorkspace")}>
+            <Button variant="secondary" size="md">
+              <Typography variant="body" as="span" className="text-inherit">
+                {t("navigation.workspace")}
+              </Typography>
+            </Button>
+          </Link>
         </div>
       </Card>
     </main>

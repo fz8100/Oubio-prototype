@@ -8,5 +8,7 @@
   "history": "History",
   "primary": "Primary navigation",
   "sidebarTooltip": "Navigate to {{page}}",
-  "settingsUnavailable": "Settings — not available in demo"
+  "settingsUnavailable": "Settings — not available in demo",
+  "overviewDisabledHint": "Overview is not available in this prototype. Open the Workspace to interact with the Oubio canvas.",
+  "openWorkspace": "Open the Oubio Workspace"
 }
