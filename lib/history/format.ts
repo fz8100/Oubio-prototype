@@ -147,6 +147,9 @@ function describeStatus(entry: ActionLogListEntry): {
 }
 
 function describeTitle(entry: ActionLogListEntry): string {
+  if (entry.status === "REVERT_BLOCKED") {
+    return t("history.actionUndoBlocked", { entity: entry.entityLabel });
+  }
   if (entry.isCreate) {
     return t("history.actionCreateInvoice", { entity: entry.entityLabel });
   }
@@ -161,6 +164,9 @@ function describeTitle(entry: ActionLogListEntry): string {
 }
 
 function describeDiff(entry: ActionLogListEntry): string {
+  if (entry.status === "REVERT_BLOCKED") {
+    return t("history.explanationRecordChanged");
+  }
   if (entry.isCreate && entry.after) {
     return t("history.diffCreated", { status: entry.after.status });
   }

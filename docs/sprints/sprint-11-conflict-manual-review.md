@@ -12,6 +12,11 @@ Demonstrate that Oubio detects a post-action host edit, makes no data change, ma
 
 Scenario F, ManualReviewBlock, Sections 14.1/14.4, 15 blocked state, 18 and video 1:15–1:39.
 
+## Constraints
+1. Do not defer any tasks - all tasks need to be completed and verified for completion
+2. Do not silently skip any tasks - all tasks completion and verification is mandatory for completion and acceptance.
+3. Do not mark any items as checked if its not verified end to end for completion against requirements.
+
 ## Dependencies
 
 Accepted Sprints 05, 09 and 10.
@@ -34,35 +39,35 @@ Accepted Sprints 05, 09 and 10.
 
 ## Mandatory data outcome
 
-- [ ] Invoice remains Paid, `$11,250`, version 3 after blocked undo.
-- [ ] It is never restored to Pending/`$10,800` automatically.
-- [ ] Original log status becomes REVERT_BLOCKED and undoAvailable is treated unavailable.
-- [ ] No second automatic attempt and no force endpoint/control.
+- [x] Invoice remains Paid, `$11,250`, version 3 after blocked undo.
+- [x] It is never restored to Pending/`$10,800` automatically.
+- [x] Original log status becomes REVERT_BLOCKED and undoAvailable is treated unavailable.
+- [x] No second automatic attempt and no force endpoint/control.
 
 ## Manual Review exact content
 
-- [ ] Amber review icon.
-- [ ] Title `Undo requires manual review`.
-- [ ] Primary message: `Oubio did not undo this action because doing so could overwrite a newer CRM change.`
-- [ ] Entity Invoice / `INV-2026-1047` and action timestamp.
-- [ ] Expected version 2 and current version 3 may be shown as supporting developer/demo detail, not confusing primary copy.
-- [ ] Desktop three-column comparison:
+- [x] Amber review icon.
+- [x] Title `Undo requires manual review`.
+- [x] Primary message: `Oubio did not undo this action because doing so could overwrite a newer CRM change.`
+- [x] Entity Invoice / `INV-2026-1047` and action timestamp.
+- [x] Expected version 2 and current version 3 may be shown as supporting developer/demo detail, not confusing primary copy.
+- [x] Desktop three-column comparison:
   - Before Oubio: Pending, `$10,800`.
   - After Oubio: Paid, `$10,800`.
   - Current CRM state: Paid, `$11,250`.
-- [ ] Explicit changed-after-action list identifies Amount `$10,800` → `$11,250`.
-- [ ] `Open invoice in CRM` is functional.
-- [ ] No Force Undo button.
-- [ ] At narrow widths, comparisons stack in the same chronological order with labels intact.
+- [x] Explicit changed-after-action list identifies Amount `$10,800` → `$11,250`.
+- [x] `Open invoice in CRM` is functional.
+- [x] No Force Undo button.
+- [x] At narrow widths, comparisons stack in the same chronological order with labels intact.
 
 ## History behavior
 
-- [ ] Blocked item text `Undo blocked for INV-2026-1047` or exact equivalent.
-- [ ] Status `Review required`.
-- [ ] Explanation `The record changed after Oubio’s action`.
-- [ ] `Review in Canvas` reconstructs the ManualReview document.
-- [ ] No active Undo control on blocked item.
-- [ ] Review-required tab includes it and counts refresh immediately.
+- [x] Blocked item text `Undo blocked for INV-2026-1047` or exact equivalent.
+- [x] Status `Review required`.
+- [x] Explanation `The record changed after Oubio’s action`.
+- [x] `Review in Canvas` reconstructs the ManualReview document.
+- [x] No active Undo control on blocked item.
+- [x] Review-required tab includes it and counts refresh immediately.
 
 ## Error/transaction behavior
 
@@ -84,11 +89,11 @@ Accepted Sprints 05, 09 and 10.
 
 ## Exit gate
 
-- [ ] Exact Scenario F works after every clean reset.
-- [ ] Database proves newer amount/version were preserved.
-- [ ] Manual Review visually explains the refusal without raw JSON.
-- [ ] History and Canvas remain consistent.
-- [ ] Codex treats any overwrite or force path as P0.
+- [x] Exact Scenario F works after every clean reset.
+- [x] Database proves newer amount/version were preserved.
+- [x] Manual Review visually explains the refusal without raw JSON.
+- [x] History and Canvas remain consistent.
+- [x] Codex treats any overwrite or force path as P0.
 
 ## Codex acceptance record
 

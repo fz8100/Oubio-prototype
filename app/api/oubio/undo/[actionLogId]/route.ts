@@ -10,7 +10,11 @@ import {
   UndoAccountMissingError,
   UndoSnapshotMalformedError,
 } from "@/lib/services/invoice-undo";
-import { composeUndoReceipt } from "@/lib/canvas/composers-undo";
+import {
+  blockUndoInvoiceUpdate,
+  blockUndoInvoiceCreate,
+} from "@/lib/services/invoice-undo-blocked";
+import { composeUndoReceipt, composeManualReview } from "@/lib/canvas/composers-undo";
 import { undoResultSchema } from "./schema";
 import { getActionLogById } from "@/lib/queries/history";
 
@@ -46,11 +50,38 @@ export async function POST(
 
     return NextResponse.json(ok({ document, undoResult: validated }));
   } catch (error) {
-    if (error instanceof UndoNotEligibleError) {
-      if (error instanceof UndoConcurrentChangeError) {
-        const err = toHttpError(new AppError("CONFLICT", error.message, error.message));
+    if (error instanceof UndoConcurrentChangeError) {
+      // Version mismatch: mark as blocked, compose ManualReview
+      try {
+        const actionLogId = parseRouteId((await params).actionLogId);
+        const entry = await getActionLogById(actionLogId);
+        if (!entry) {
+          const err = toHttpError(new AppError("NOT_FOUND", "Action log not found"));
+          return NextResponse.json(err.body, { status: err.status });
+        }
+
+        let blocked;
+        if (entry.isCreate && entry.actionType === "CREATE_INVOICE") {
+          blocked = await blockUndoInvoiceCreate({ actionLogId });
+        } else if (entry.isUpdate && entry.actionType === "UPDATE_INVOICE") {
+          blocked = await blockUndoInvoiceUpdate({ actionLogId });
+        } else {
+          // Should not reach here given the original error was UndoConcurrentChangeError
+          const err = toHttpError(
+            new AppError("INTERNAL_ERROR", "Unexpected blocked undo type"),
+          );
+          return NextResponse.json(err.body, { status: err.status });
+        }
+
+        const document = composeManualReview(blocked);
+        return NextResponse.json(ok({ document, blockedUndo: blocked }));
+      } catch (blockError) {
+        const err = toHttpError(blockError);
         return NextResponse.json(err.body, { status: err.status });
       }
+    }
+
+    if (error instanceof UndoNotEligibleError) {
       const err = toHttpError(
         new AppError("VALIDATION_ERROR", error.message, error.message),
       );

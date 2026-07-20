@@ -253,10 +253,13 @@ export default function WorkspacePage() {
 
   const handleViewInCrm = useCallback(
     (block: CanvasBlock | undefined) => {
-      if (!block || block.type !== "change_receipt") return;
-      const invoiceId = block.entityId;
-      if (invoiceId) {
-        router.push(`/crm/invoices?focus=${encodeURIComponent(invoiceId)}`);
+      if (!block) return;
+      if (block.type === "change_receipt" && block.entityId) {
+        router.push(`/crm/invoices?focus=${encodeURIComponent(block.entityId)}`);
+      } else if (block.type === "manual_review") {
+        router.push("/crm/invoices");
+      } else if (block.type === "undo_receipt" || block.type === "delete_receipt") {
+        router.push("/crm/invoices");
       } else {
         router.push("/crm/invoices");
       }

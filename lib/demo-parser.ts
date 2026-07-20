@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 import type { PlannerResult } from "@/lib/planner/schema";
 import { parseCents } from "@/lib/money";
 import { getAppNow } from "@/lib/dates";
@@ -311,7 +312,8 @@ export function parseDemoCommand(input: string): PlannerResult {
   // Scenario E: update invoice status (e.g. mark as paid)
   if (
     /\b(inv-\d{4}-\d+)\b/i.test(normalized) ||
-    /\bmark\s+invoice\s+inv-/i.test(normalized)
+    /\bmark\s+invoice\s+inv-/i.test(normalized) ||
+    /\binvoice\s+inv-\d+/i.test(normalized)
   ) {
     if (!/\bas\s+([a-z]+)\b/i.test(normalized)) return UNKNOWN_RESULT;
     try {
@@ -332,18 +334,28 @@ export function parseDemoCommand(input: string): PlannerResult {
     }
   }
 
-  // Scenario E: update invoice status (e.g. mark as paid)
-  if (
-    /\b(inv-\d{4}-\d+)\b/i.test(normalized) ||
-    /\binvoice\s+inv-\d+/i.test(normalized)
-  ) {
-    if (!/\bas\s+([a-z]+)\b/i.test(normalized)) return UNKNOWN_RESULT;
-    try {
-      const parsed = tryParseUpdateInvoiceStatus(input);
-      if (parsed) return parsed;
-    } catch (error) {
-      if (error instanceof PlannerInputError) throw error;
-    }
+  // Scenario F/G/H: undo last action
+  const undoMatch =
+    /\bundo\s+(?:the\s+)?last\s+(?:invoice\s+)?(update|create|delete|action)\b/i.exec(
+      normalized,
+    );
+  if (undoMatch) {
+    const raw = undoMatch[1]?.toLowerCase();
+    const actionTypeMap: Record<
+      string,
+      "UPDATE_INVOICE" | "CREATE_INVOICE" | "DELETE_INVOICE" | undefined
+    > = {
+      update: "UPDATE_INVOICE",
+      create: "CREATE_INVOICE",
+      delete: "DELETE_INVOICE",
+    };
+    return {
+      intent: "UNDO",
+      operation: "undo_last",
+      arguments: { actionType: actionTypeMap[raw ?? ""] },
+      presentationKey: "undo_result",
+      humanReadable: input.trim(),
+    };
   }
 
   // No match

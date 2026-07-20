@@ -143,5 +143,10 @@
   "updateInvoiceNoChange": "The invoice already has status {{status}}.",
   "updateInvoiceReceiptSection": "Updated fields",
   "updateInvoiceContextSection": "Invoice context",
-  "updateInvoiceMetadataSection": "Execution details"
+  "updateInvoiceMetadataSection": "Execution details",
+  "undoBlockedRequestLabel": "Undo blocked for review",
+  "undoBlockedSubtitle": "{{entity}} - Action {{timestamp}}",
+  "undoBlockedVersionInfo": "Expected version {{expected}}, current version {{current}}",
+  "openInCrmAction": "Open invoice in CRM",
+  "reviewInCanvas": "Review in Canvas"
 }

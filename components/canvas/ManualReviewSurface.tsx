@@ -72,7 +72,7 @@ export function ManualReviewSurface({ block, onViewInCrm }: Props) {
 
       {onViewInCrm && (
         <Button variant="secondary" size="sm" onClick={onViewInCrm}>
-          {t("common.openInCrm")}
+          {t("canvas.openInCrmAction")}
         </Button>
       )}
     </Card>

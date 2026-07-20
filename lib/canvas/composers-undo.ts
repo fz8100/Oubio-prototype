@@ -2,6 +2,7 @@ import type { CanvasDocument } from "@/lib/canvas/schema";
 import { getAppNow } from "@/lib/dates";
 import { t } from "@/locales";
 import type { UndoResultDto } from "@/app/api/oubio/undo/[actionLogId]/schema";
+import type { BlockedUndoData } from "@/lib/services/invoice-undo-blocked";
 
 function generatedAt(): string {
   return getAppNow().toISOString();
@@ -42,6 +43,39 @@ export function composeUndoReceipt(result: UndoResultDto): CanvasDocument {
         actionLogId: result.actionLogId,
         restoredVersion: result.restoredVersion,
         restoredAt: result.restoredAt,
+      },
+    ],
+  };
+}
+
+export function composeManualReview(data: BlockedUndoData): CanvasDocument {
+  const timestamp = new Date(data.actionTimestamp).toLocaleString("en-US", {
+    timeZone: "UTC",
+  });
+
+  return {
+    id: nextId("manual-review"),
+    requestLabel: t("canvas.undoBlockedRequestLabel"),
+    title: t("canvas.reviewRequired"),
+    subtitle: t("canvas.undoBlockedSubtitle", {
+      entity: data.entityLabel,
+      timestamp,
+    }),
+    status: "ERROR",
+    generatedAt: generatedAt(),
+    blocks: [
+      {
+        type: "manual_review",
+        id: "manual-review-block",
+        title: t("canvas.reviewRequired"),
+        explanation: t("canvas.reviewExplanation"),
+        entityType: data.entityType,
+        entityLabel: data.entityLabel,
+        actionTimestamp: data.actionTimestamp,
+        expectedVersion: data.expectedVersion,
+        currentVersion: data.currentVersion,
+        comparison: data.comparison,
+        changedAfterAction: data.changedAfterAction,
       },
     ],
   };

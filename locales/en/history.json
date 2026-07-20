@@ -47,5 +47,7 @@
   "filterAllLabel": "All actions",
   "filterExecutedLabel": "Executed actions",
   "filterUndoneLabel": "Reverted actions",
-  "filterReviewLabel": "Review required actions"
+  "filterReviewLabel": "Review required actions",
+  "actionUndoBlocked": "Undo blocked for {{entity}}",
+  "explanationRecordChanged": "The record changed after Oubio's action"
 }

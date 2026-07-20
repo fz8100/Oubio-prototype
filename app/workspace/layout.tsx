@@ -103,13 +103,15 @@ export default function WorkspaceLayout({ children }: { children: React.ReactNod
         new CustomEvent("oubio:replace-canvas", { detail: result.document }),
       );
       window.dispatchEvent(new CustomEvent("oubio:history-changed"));
-      window.dispatchEvent(
-        new CustomEvent("oubio:invoice-updated", {
-          detail: { invoiceId: result.undoResult.entityLabel },
-        }),
-      );
+      if (result.undoResult) {
+        window.dispatchEvent(
+          new CustomEvent("oubio:invoice-updated", {
+            detail: { invoiceId: result.undoResult.entityLabel },
+          }),
+        );
+      }
     } catch {
-      // Undo failed; user can retry from History.
+      // Undo/block failed; user can retry from History.
     }
   }, []);
 

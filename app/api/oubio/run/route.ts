@@ -13,6 +13,8 @@ import {
   composeInvoiceUpdateReceiptSurface,
   composeUnsupportedSurface,
   composeErrorSurface,
+  composeUndoReceipt,
+  composeManualReview,
 } from "@/lib/canvas/composers";
 import { ok, toHttpError } from "@/lib/errors";
 import { planRequestSchema } from "@/lib/planner/request";
@@ -27,6 +29,32 @@ import {
   updateInvoiceWithLog,
 } from "@/lib/services/invoice-update";
 import { formatDate, getAppNow } from "@/lib/dates";
+import {
+  undoLast,
+  undoInvoiceUpdate,
+  undoInvoiceCreate,
+  UndoNotEligibleError,
+  UndoConcurrentChangeError,
+  type UndoResult,
+} from "@/lib/services/invoice-undo";
+import {
+  blockUndoInvoiceUpdate,
+  blockUndoInvoiceCreate,
+} from "@/lib/services/invoice-undo-blocked";
+
+function undoReceiptFromResult(
+  result: UndoResult,
+): ReturnType<typeof composeUndoReceipt> {
+  return composeUndoReceipt({
+    actionLogId: result.actionLogId,
+    entityType: result.entityType,
+    entityLabel: result.entityLabel,
+    operation: result.operation,
+    restoredFields: result.restoredFields,
+    restoredVersion: result.restoredVersion,
+    restoredAt: result.restoredAt,
+  });
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -198,6 +226,63 @@ export async function POST(request: NextRequest) {
             "The invoice already matches the requested change.",
             false,
           );
+        } else {
+          throw error;
+        }
+      }
+    } else if (plan.intent === "UNDO" && plan.operation === "undo_last") {
+      try {
+        const entityType = "Invoice";
+        const actionType = plan.arguments.actionType ?? "UPDATE_INVOICE";
+        const last = await undoLast({
+          entityType,
+          actionType,
+        });
+
+        if (!last) {
+          doc = composeErrorSurface("No eligible action found to undo.", false);
+        } else if (last.actionType === "UPDATE_INVOICE") {
+          try {
+            const result = await undoInvoiceUpdate({
+              actionLogId: last.actionLogId,
+            });
+            doc = undoReceiptFromResult(result);
+          } catch (undoError) {
+            if (undoError instanceof UndoConcurrentChangeError) {
+              const blocked = await blockUndoInvoiceUpdate({
+                actionLogId: last.actionLogId,
+              });
+              doc = composeManualReview(blocked);
+            } else if (undoError instanceof UndoNotEligibleError) {
+              doc = composeErrorSurface(undoError.message, false);
+            } else {
+              throw undoError;
+            }
+          }
+        } else if (last.actionType === "CREATE_INVOICE") {
+          try {
+            const result = await undoInvoiceCreate({
+              actionLogId: last.actionLogId,
+            });
+            doc = undoReceiptFromResult(result);
+          } catch (undoError) {
+            if (undoError instanceof UndoConcurrentChangeError) {
+              const blocked = await blockUndoInvoiceCreate({
+                actionLogId: last.actionLogId,
+              });
+              doc = composeManualReview(blocked);
+            } else if (undoError instanceof UndoNotEligibleError) {
+              doc = composeErrorSurface(undoError.message, false);
+            } else {
+              throw undoError;
+            }
+          }
+        } else {
+          doc = composeErrorSurface("Undo is not supported for this action type.", false);
+        }
+      } catch (error) {
+        if (error instanceof UndoNotEligibleError) {
+          doc = composeErrorSurface(error.message, false);
         } else {
           throw error;
         }

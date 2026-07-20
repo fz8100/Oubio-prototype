@@ -86,7 +86,14 @@ const undoSchema = z
   .object({
     intent: z.literal("UNDO"),
     operation: z.enum(["undo_last", "undo_action"]),
-    arguments: z.object({ actionLogId: z.string().min(1).optional() }).strict(),
+    arguments: z
+      .object({
+        actionLogId: z.string().min(1).optional(),
+        actionType: z
+          .enum(["UPDATE_INVOICE", "CREATE_INVOICE", "DELETE_INVOICE"])
+          .optional(),
+      })
+      .strict(),
     presentationKey: z.literal("undo_result"),
     humanReadable: z.string().min(1),
   })

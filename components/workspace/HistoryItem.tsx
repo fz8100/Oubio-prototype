@@ -130,7 +130,16 @@ export function HistoryItem({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
-        {item.canUndoNow ? (
+        {item.tabFilter === "review" ? (
+          <>
+            <Button variant="secondary" size="sm" disabled aria-disabled="true">
+              {t("history.undo")}
+            </Button>
+            <Typography variant="caption" className="text-text-secondary">
+              {t("canvas.reviewRequired")}
+            </Typography>
+          </>
+        ) : item.canUndoNow ? (
           <Button
             variant="secondary"
             size="sm"
@@ -151,7 +160,9 @@ export function HistoryItem({
           </Button>
         )}
         <Button variant="ghost" size="sm" onClick={() => onViewInCanvas(item)}>
-          {t("history.viewInCanvas")}
+          {item.tabFilter === "review"
+            ? t("canvas.reviewInCanvas")
+            : t("history.viewInCanvas")}
         </Button>
       </div>
 

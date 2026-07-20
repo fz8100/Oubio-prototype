@@ -16,6 +16,32 @@ export interface UndoResult {
   restoredAt: string;
 }
 
+export interface ComparisonRow {
+  label: string;
+  value: string;
+}
+
+export interface ChangedField {
+  field: string;
+  oubioValue: string;
+  currentValue: string;
+}
+
+export interface BlockedUndoData {
+  actionLogId: string;
+  entityType: "Invoice";
+  entityLabel: string;
+  actionTimestamp: string;
+  expectedVersion: number;
+  currentVersion: number;
+  comparison: {
+    beforeOubio: ComparisonRow[];
+    afterOubio: ComparisonRow[];
+    currentRecord: ComparisonRow[];
+  };
+  changedAfterAction: ChangedField[];
+}
+
 export interface UndoLastResult {
   actionLogId: string;
   entityType: string;
