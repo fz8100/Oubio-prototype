@@ -1,10 +1,10 @@
 import type { PlannerResult } from "@/lib/planner/schema";
-import {
-  INVOICE_NUMBER_PATTERN,
-  normalizeInvoiceNumber,
-} from "./_shared";
+import { INVOICE_NUMBER_PATTERN, normalizeInvoiceNumber } from "./_shared";
 
-export function tryParseScenarioG(input: string, normalized: string): PlannerResult | null {
+export function tryParseScenarioG(
+  input: string,
+  normalized: string,
+): PlannerResult | null {
   if (/\bdelete\s+(invoice\s+)?inv-\d{4}-\d+/i.test(normalized)) {
     const numberMatch = INVOICE_NUMBER_PATTERN.exec(normalized);
     if (numberMatch) {

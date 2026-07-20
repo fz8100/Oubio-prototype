@@ -8,9 +8,13 @@ import {
   PlannerInputError,
 } from "./_shared";
 
-export function tryParseScenarioD(input: string, normalized: string): PlannerResult | null {
+export function tryParseScenarioD(
+  input: string,
+  normalized: string,
+): PlannerResult | null {
   if (!/\bcreate\s+(?:an?\s+)?invoice\b/i.test(normalized)) return null;
-  if (/\b(inv-\d{4}-\d+)\b/i.test(normalized) && !/\bfor\b/i.test(normalized)) return null;
+  if (/\b(inv-\d{4}-\d+)\b/i.test(normalized) && !/\bfor\b/i.test(normalized))
+    return null;
 
   try {
     const accountName = extractCreateAccountName(input);

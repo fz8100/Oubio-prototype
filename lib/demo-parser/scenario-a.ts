@@ -1,6 +1,9 @@
 import type { PlannerResult } from "@/lib/planner/schema";
 
-export function tryParseScenarioA(_input: string, normalized: string): PlannerResult | null {
+export function tryParseScenarioA(
+  _input: string,
+  normalized: string,
+): PlannerResult | null {
   if (
     normalized.includes("how many invoices are pending") ||
     normalized === "show pending invoices" ||

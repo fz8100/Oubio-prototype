@@ -1,6 +1,9 @@
 import type { PlannerResult } from "@/lib/planner/schema";
 
-export function tryParseScenarioF(input: string, normalized: string): PlannerResult | null {
+export function tryParseScenarioF(
+  input: string,
+  normalized: string,
+): PlannerResult | null {
   const undoMatch =
     /\bundo\s+(?:the\s+)?last\s+(?:invoice\s+)?(update|create|delete|action)\b/i.exec(
       normalized,

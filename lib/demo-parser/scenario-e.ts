@@ -6,7 +6,10 @@ import {
   PlannerInputError,
 } from "./_shared";
 
-export function tryParseScenarioE(input: string, normalized: string): PlannerResult | null {
+export function tryParseScenarioE(
+  input: string,
+  normalized: string,
+): PlannerResult | null {
   if (
     /\b(inv-\d{4}-\d+)\b/i.test(normalized) ||
     /\bmark\s+invoice\s+inv-/i.test(normalized) ||

@@ -1,7 +1,10 @@
 import type { PlannerResult } from "@/lib/planner/schema";
 import { extractThresholdCents } from "./_shared";
 
-export function tryParseScenarioB(_input: string, normalized: string): PlannerResult | null {
+export function tryParseScenarioB(
+  _input: string,
+  normalized: string,
+): PlannerResult | null {
   if (normalized.startsWith("show overdue invoices") && normalized.includes("above")) {
     const cents = extractThresholdCents(normalized);
     return {
