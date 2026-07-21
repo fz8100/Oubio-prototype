@@ -3,8 +3,6 @@ import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, parseSessionCookie } from "@/lib/cookies/session";
 import { t } from "@/locales";
 
-// Force fresh build: invalidate any stale Amplify build cache.
-
 const EXEMPT_PATHS = [
   "/api/oubio/session/start",
   "/api/oubio/session/end",
@@ -21,20 +19,11 @@ function isExempt(pathname: string): boolean {
 }
 
 /**
- * Read a cookie value from the raw Cookie header.
- * This avoids importing Next.js cookie utilities that may not be
- * available in the Edge runtime.
+ * Read the session cookie from the request. The Next.js `request.cookies`
+ * API is available in the Edge runtime middleware.
  */
-function readCookieFromHeader(request: NextRequest, name: string): string | null {
-  const cookieHeader = request.headers.get("cookie") ?? "";
-  const cookies = cookieHeader.split(";").map((c) => c.trim());
-  for (const cookie of cookies) {
-    const eq = cookie.indexOf("=");
-    if (eq === -1) continue;
-    const key = cookie.slice(0, eq).trim();
-    if (key === name) return cookie.slice(eq + 1).trim();
-  }
-  return null;
+function readSessionCookie(request: NextRequest): string | null {
+  return request.cookies.get(SESSION_COOKIE_NAME)?.value ?? null;
 }
 
 export function middleware(request: NextRequest): NextResponse {
@@ -45,7 +34,7 @@ export function middleware(request: NextRequest): NextResponse {
     return NextResponse.next();
   }
 
-  const cookieValue = readCookieFromHeader(request, SESSION_COOKIE_NAME);
+  const cookieValue = readSessionCookie(request);
   const parsed = parseSessionCookie(cookieValue);
 
   // No cookie / malformed / expired → block
