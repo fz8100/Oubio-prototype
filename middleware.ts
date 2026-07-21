@@ -36,18 +36,10 @@ export function middleware(request: NextRequest): NextResponse {
 
   const cookieValue = readSessionCookie(request);
   const parsed = parseSessionCookie(cookieValue);
-  const allCookies = request.cookies.getAll();
-
-  // Debug header so we can inspect the middleware state from the client.
-  const debug = cookieValue
-    ? `len=${cookieValue.length} parsed=${parsed ? "yes" : "no"} all=${allCookies.length}`
-    : `no-cookie all=${allCookies.length} names=${allCookies.map((c) => c.name).join(",")}`;
 
   // No cookie / malformed / expired → block
   if (!parsed) {
-    const res = blockRequest(request, pathname, Boolean(cookieValue));
-    res.headers.set("x-oubio-mw", debug);
-    return res;
+    return blockRequest(request, pathname, Boolean(cookieValue));
   }
 
   // Session is valid — refresh the Max-Age and allow
@@ -60,7 +52,6 @@ export function middleware(request: NextRequest): NextResponse {
       request.nextUrl.protocol === "https:" ? "; Secure" : ""
     }`,
   );
-  res.headers.set("x-oubio-mw", `ok sid=${parsed.sessionId.slice(0, 8)}`);
   return res;
 }
 
