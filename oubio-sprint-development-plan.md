@@ -41,6 +41,7 @@ Codex reviews the actual implementation and diff after each sprint, fixes omissi
 | 11 | Conflict manual review | [sprint-11-conflict-manual-review.md](docs/sprints/sprint-11-conflict-manual-review.md) | Required Scenario F and no-overwrite proof |
 | 12 | Delete confirmation | [sprint-12-delete-confirmation.md](docs/sprints/sprint-12-delete-confirmation.md) | Required Scenario G, replay/stale protection |
 | 13 | Final hardening and hosting | [sprint-13-hardening-demo-hosting.md](docs/sprints/sprint-13-hardening-demo-hosting.md) | LLM adapter, errors, accessibility, video and optional sandbox |
+| 14 | Per-session demo data isolation | [sprint-14-per-session-demo-isolation.md](docs/sprints/sprint-14-per-session-demo-isolation.md) | In-memory per-visitor session store, single Start Demo CTA, route protection |
 
 ## Dependency chain
 
@@ -59,6 +60,7 @@ Codex reviews the actual implementation and diff after each sprint, fixes omissi
 │       │   ├── 11 Conflict F (needs 05 and 10)
 │       │   └── 12 Delete G (needs 10)
 └── 13 Final hardening requires all earlier sprints accepted
+14 Per-session demo data isolation requires Sprint 13 accepted and the AWS Amplify hosting context
 ```
 
 ## Canonical specification traceability
@@ -78,6 +80,7 @@ Codex reviews the actual implementation and diff after each sprint, fixes omissi
 | 10 Required scenarios A–G | 07, 08, 09, 11, 12 |
 | 11 LLM contract | 00 trust contract; 13 provider implementation |
 | 12 Deterministic composers | 07–12 |
+| 18 Hosting and durability; 24 Sandbox; 28 Final acceptance | 13, 14 |
 | 13 Execution and transactions | 08, 09, 10, 12 |
 | 14 Undo | 10, 11, 12 |
 | 15 History drawer | 09–12 |
