@@ -3,6 +3,8 @@ import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, parseSessionCookie } from "@/lib/cookies/session";
 import { t } from "@/locales";
 
+// Force fresh build: invalidate any stale Amplify build cache.
+
 const EXEMPT_PATHS = [
   "/api/oubio/session/start",
   "/api/oubio/session/end",
