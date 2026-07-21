@@ -1,3 +1,5 @@
+import { GetCommand, PutCommand, UpdateCommand, DeleteCommand } from "@aws-sdk/lib-dynamodb";
+import { docClient, TABLE_NAME } from "@/lib/dynamo/client";
 import { getAppNow } from "@/lib/dates";
 import { isTestEnv } from "@/lib/env";
 import { buildSessionState } from "@/lib/session/seed";
@@ -6,9 +8,19 @@ import {
   SESSION_IDLE_MS,
   type SessionState,
 } from "@/lib/session/types";
+import {
+  serializeSessionState,
+  deserializeSessionState,
+} from "@/lib/session/serialization";
 
 const GLOBAL_STORE_KEY = "__oubioSessionStore__" as const;
 const GLOBAL_TIMER_KEY = "__oubioSessionCleanupTimer__" as const;
+
+const SESSION_PK_PREFIX = "SESSION#" as const;
+
+function sessionKey(sessionId: string): { PK: string; SK: string } {
+  return { PK: `${SESSION_PK_PREFIX}${sessionId}`, SK: `${SESSION_PK_PREFIX}${sessionId}` };
+}
 
 function getGlobalMap(): Map<string, SessionState> {
   const g = globalThis as Record<string, unknown>;
@@ -20,11 +32,19 @@ function getGlobalMap(): Map<string, SessionState> {
   return store as Map<string, SessionState>;
 }
 
+function shouldPersistToDynamo(): boolean {
+  return !isTestEnv();
+}
+
 /**
- * In-memory session store that survives Next.js HMR via globalThis.
+ * In-memory session store with optional DynamoDB persistence for
+ * cross-Lambda instance sharing on AWS Amplify.
  *
- * Every public method is synchronous (operations are in-memory only).
- * The periodic cleanup timer is installed once per process on first construction.
+ * - L1 cache: `globalThis` Map (fast, survives Next.js HMR).
+ * - L2 store: DynamoDB `oubio-demo` table (durable across Lambda instances).
+ *
+ * In test environments, DynamoDB persistence is skipped so tests run
+ * against the in-memory store only.
  */
 export class SessionStore {
   private readonly store: Map<string, SessionState>;
@@ -37,26 +57,77 @@ export class SessionStore {
   // ── Lifecycle ──────────────────────────────────────────────
 
   /** Create a new session, store it, and return it. */
-  create(): SessionState {
+  async create(): Promise<SessionState> {
     const state = buildSessionState();
     this.store.set(state.id, state);
+
+    if (shouldPersistToDynamo()) {
+      await this.persistToDynamo(state).catch(() => {
+        // DynamoDB write failed — session is still usable from L1 cache
+        // on this instance. Other instances won't see it until the next
+        // mutation that succeeds writing to DynamoDB.
+      });
+    }
+
     return state;
   }
 
-  /** Retrieve a session by id. Does NOT bump lastActivityAt. */
-  get(sessionId: string): SessionState | undefined {
-    return this.store.get(sessionId);
+  /**
+   * Retrieve a session by id.
+   * Checks L1 cache first; falls back to DynamoDB on cache miss.
+   * Does NOT bump lastActivityAt.
+   */
+  async get(sessionId: string): Promise<SessionState | undefined> {
+    const cached = this.store.get(sessionId);
+    if (cached) return cached;
+
+    if (!shouldPersistToDynamo()) return undefined;
+
+    try {
+      const item = await docClient.send(
+        new GetCommand({
+          TableName: TABLE_NAME,
+          Key: sessionKey(sessionId),
+          ConsistentRead: true,
+        }),
+      );
+
+      if (!item.Item || item.Item.entityType !== "SESSION") return undefined;
+
+      const data = item.Item.data;
+      if (!data || typeof data !== "object") return undefined;
+
+      const state = deserializeSessionState(data as unknown as Parameters<typeof deserializeSessionState>[0]);
+
+      // Verify not expired before caching
+      if (isSessionExpired(state, getAppNow())) {
+        // Best-effort delete of expired session
+        await this.deleteFromDynamo(sessionId).catch(() => {});
+        return undefined;
+      }
+
+      this.store.set(sessionId, state);
+      return state;
+    } catch {
+      // DynamoDB read failed — session not available
+      return undefined;
+    }
   }
 
   /**
    * Update `lastActivityAt` and `expiresAt` for sliding expiration.
    * Called by `withSession` on every authenticated request.
    */
-  touch(sessionId: string, now: Date): void {
+  async touch(sessionId: string, now: Date): Promise<void> {
     const state = this.store.get(sessionId);
     if (!state) return;
+
     state.lastActivityAt = now.toISOString();
     state.expiresAt = new Date(now.getTime() + SESSION_IDLE_MS).toISOString();
+
+    if (shouldPersistToDynamo()) {
+      await this.updateDynamoTimestamps(sessionId, state.lastActivityAt, state.expiresAt).catch(() => {});
+    }
   }
 
   /**
@@ -64,14 +135,13 @@ export class SessionStore {
    * The `createdAt` timestamp is preserved; all maps are replaced.
    * Returns the new state, or `undefined` if the id is unknown.
    */
-  resetSession(sessionId: string): SessionState | undefined {
+  async resetSession(sessionId: string): Promise<SessionState | undefined> {
     const old = this.store.get(sessionId);
     if (!old) return undefined;
 
     const now = getAppNow();
     const fresh = buildSessionState(now);
 
-    // Preserve the original session id and creation time
     const newState: SessionState = {
       ...fresh,
       id: old.id,
@@ -79,16 +149,27 @@ export class SessionStore {
     };
 
     this.store.set(sessionId, newState);
+
+    if (shouldPersistToDynamo()) {
+      await this.persistToDynamo(newState).catch(() => {});
+    }
+
     return newState;
   }
 
-  /** Remove a session. Returns true if the session existed. */
-  evict(sessionId: string): boolean {
-    return this.store.delete(sessionId);
+  /** Remove a session from both L1 and DynamoDB. Returns true if the session existed in L1. */
+  async evict(sessionId: string): Promise<boolean> {
+    const existed = this.store.delete(sessionId);
+
+    if (shouldPersistToDynamo()) {
+      await this.deleteFromDynamo(sessionId).catch(() => {});
+    }
+
+    return existed;
   }
 
   /** Evict all sessions whose `expiresAt` is older than `now`. Returns the count evicted. */
-  evictIdle(now: Date): number {
+  async evictIdle(now: Date): Promise<number> {
     let count = 0;
     for (const [id, state] of this.store) {
       if (isSessionExpired(state, now)) {
@@ -99,33 +180,86 @@ export class SessionStore {
     return count;
   }
 
-  /** Remove every session from the store (used by Playwright reset). */
+  /** Remove every session from L1 (used by test reset). Does not touch DynamoDB. */
   evictAll(): void {
     this.store.clear();
   }
 
-  /** Number of active sessions. */
+  /** Number of sessions in the L1 cache (approximate). */
   size(): number {
     return this.store.size;
+  }
+
+  // ── DynamoDB helpers ───────────────────────────────────────
+
+  private async persistToDynamo(state: SessionState): Promise<void> {
+    const serialized = serializeSessionState(state);
+    const ttl = Math.floor(new Date(state.expiresAt).getTime() / 1000);
+
+    await docClient.send(
+      new PutCommand({
+        TableName: TABLE_NAME,
+        Item: {
+          PK: `${SESSION_PK_PREFIX}${state.id}`,
+          SK: `${SESSION_PK_PREFIX}${state.id}`,
+          entityType: "SESSION",
+          data: serialized,
+          ttl,
+        },
+      }),
+    );
+  }
+
+  private async updateDynamoTimestamps(
+    sessionId: string,
+    lastActivityAt: string,
+    expiresAt: string,
+  ): Promise<void> {
+    const ttl = Math.floor(new Date(expiresAt).getTime() / 1000);
+
+    await docClient.send(
+      new UpdateCommand({
+        TableName: TABLE_NAME,
+        Key: sessionKey(sessionId),
+        UpdateExpression:
+          "SET #la = :la, #ex = :ex, #ttl = :ttl, #data.#la = :la, #data.#ex = :ex",
+        ExpressionAttributeNames: {
+          "#la": "lastActivityAt",
+          "#ex": "expiresAt",
+          "#ttl": "ttl",
+          "#data": "data",
+        },
+        ExpressionAttributeValues: {
+          ":la": lastActivityAt,
+          ":ex": expiresAt,
+          ":ttl": ttl,
+        },
+      }),
+    );
+  }
+
+  private async deleteFromDynamo(sessionId: string): Promise<void> {
+    await docClient.send(
+      new DeleteCommand({
+        TableName: TABLE_NAME,
+        Key: sessionKey(sessionId),
+      }),
+    );
   }
 
   // ── Cleanup timer ──────────────────────────────────────────
 
   private installCleanupTimer(): void {
-    // Avoid duplicate timers across HMR
     const g = globalThis as Record<string, unknown>;
     if (g[GLOBAL_TIMER_KEY] !== undefined) return;
-
-    // Only install in non-test environments
     if (isTestEnv()) return;
 
     const timerId = setInterval(() => {
-      this.evictIdle(getAppNow());
+      void this.evictIdle(getAppNow());
     }, 60_000);
 
     g[GLOBAL_TIMER_KEY] = timerId;
 
-    // Allow graceful shutdown
     process.on("beforeExit", () => {
       clearInterval(timerId);
     });

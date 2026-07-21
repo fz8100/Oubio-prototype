@@ -28,28 +28,26 @@ import { runWithDataSource } from "@/lib/data-source";
  */
 export function withSession<C, R extends Promise<NextResponse> | NextResponse>(
   handler: (request: NextRequest, ctx: C) => R,
-): (request: NextRequest, ctx: C) => R {
-  const wrapped = (request: NextRequest, ctx: C): R => {
+): (request: NextRequest, ctx: C) => Promise<NextResponse> {
+  return async (request: NextRequest, ctx: C): Promise<NextResponse> => {
     const sessionId = getSessionIdFromRequest(request);
     if (!sessionId) {
-      return noSessionResponse() as unknown as R;
+      return noSessionResponse();
     }
 
-    const state = sessionStore.get(sessionId);
+    const state = await sessionStore.get(sessionId);
     if (!state) {
       const res = noSessionResponse();
       clearSessionCookie(res);
-      return res as unknown as R;
+      return res;
     }
 
     const now = getAppNow();
-    sessionStore.touch(sessionId, now);
+    await sessionStore.touch(sessionId, now);
 
     const ds = new SessionDataSource(state);
-    return runWithDataSource(ds, () => handler(request, ctx)) as unknown as R;
+    return runWithDataSource(ds, () => handler(request, ctx)) as Promise<NextResponse>;
   };
-
-  return wrapped;
 }
 
 function noSessionResponse(): NextResponse {

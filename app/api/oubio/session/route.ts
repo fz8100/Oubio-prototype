@@ -9,7 +9,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json(ok({ active: false }));
   }
 
-  const state = sessionStore.get(sessionId);
+  const state = await sessionStore.get(sessionId);
   if (!state) {
     return NextResponse.json(ok({ active: false }));
   }

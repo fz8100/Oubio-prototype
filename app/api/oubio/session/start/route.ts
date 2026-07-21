@@ -14,7 +14,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       throw validationError("Invalid request body");
     }
 
-    const state = sessionStore.create();
+    const state = await sessionStore.create();
     const expiresAt = new Date(state.expiresAt);
     const res = NextResponse.json(
       ok({ sessionId: state.id, expiresAt: state.expiresAt }),

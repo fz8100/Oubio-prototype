@@ -25,6 +25,7 @@ export default function WorkspaceLayout({ children }: { children: React.ReactNod
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const historyButtonRef = useRef<HTMLButtonElement>(null);
+  const hasLoadedRef = useRef(false);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -35,20 +36,22 @@ export default function WorkspaceLayout({ children }: { children: React.ReactNod
       });
       setEntries(toEntries(data));
       setCount(data.count);
+      hasLoadedRef.current = true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "history-load-error");
       setEntries([]);
       setCount(0);
+      hasLoadedRef.current = true;
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (historyOpen && !loading && entries.length === 0 && error === null) {
+    if (historyOpen && !loading && !hasLoadedRef.current && error === null) {
       void reload();
     }
-  }, [historyOpen, loading, entries.length, error, reload]);
+  }, [historyOpen, loading, error, reload]);
 
   const refreshCount = useCallback(async () => {
     try {
@@ -78,6 +81,9 @@ export default function WorkspaceLayout({ children }: { children: React.ReactNod
 
   const handleOpenChange = (nextOpen: boolean) => {
     setHistoryOpen(nextOpen);
+    if (!nextOpen) {
+      hasLoadedRef.current = false;
+    }
   };
 
   const handleViewInCanvas = useCallback(async (item: HistoryDisplayItem) => {

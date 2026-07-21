@@ -24,6 +24,7 @@ export function ResetDemoButton() {
       window.dispatchEvent(new CustomEvent("oubio:history-changed"));
       markOubioCachesDirty();
       router.refresh();
+      setLoading(false);
     } catch (caught) {
       setError(getErrorMessage(caught));
       setLoading(false);

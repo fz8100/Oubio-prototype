@@ -31,7 +31,7 @@ export interface RouteTestContext {
 export async function setupTestSession(): Promise<RouteTestContext> {
   await seedDatabase();
   sessionStore.evictAll();
-  const state = sessionStore.create();
+  const state = await sessionStore.create();
   const ds = new SessionDataSource(state);
   setActiveDataSource(ds);
 
@@ -46,8 +46,8 @@ export async function setupTestSession(): Promise<RouteTestContext> {
       headers.set("cookie", `${SESSION_COOKIE_NAME}=${state.id}.${expiry}`);
       return new NextRequest(url, { ...init, headers } as never);
     },
-    evict: () => {
-      sessionStore.evict(state.id);
+    evict: async () => {
+      await sessionStore.evict(state.id);
     },
   };
 }
@@ -78,8 +78,8 @@ export function routeTestLifecycle(): {
 /**
  * Read the active test session, throwing if it is missing.
  */
-export function readTestSession(sessionId: string): SessionState {
-  const state = sessionStore.get(sessionId);
+export async function readTestSession(sessionId: string): Promise<SessionState> {
+  const state = await sessionStore.get(sessionId);
   if (!state) {
     throw new Error(`Test session ${sessionId} is not in the store`);
   }

@@ -19,7 +19,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       throw notFound("Session");
     }
 
-    const state = sessionStore.resetSession(sessionId);
+    const state = await sessionStore.resetSession(sessionId);
     if (!state) {
       throw notFound("Session");
     }

@@ -21,7 +21,7 @@ describe("withSession", () => {
   });
 
   it("enters the AsyncLocalStorage context and forwards to the handler", async () => {
-    const state = sessionStore.create();
+    const state = await sessionStore.create();
     // Cookie expiry must be in real wall-clock future (HTTP cookies
     // don't know about the demo clock). Use real time, not state.expiresAt.
     const future = Date.now() + 30 * 60 * 1000;
@@ -56,7 +56,7 @@ describe("withSession", () => {
   });
 
   it("returns 401 when the cookie is expired", async () => {
-    const state = sessionStore.create();
+    const state = await sessionStore.create();
     const past = Date.now() - 1_000;
     let called = false;
     const handler = async () => {

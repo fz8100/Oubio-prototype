@@ -11,7 +11,7 @@ import { ResumeDemoButton } from "@/components/home/ResumeDemoButton";
 export default async function HomePage() {
   const cookieStore = await cookies();
   const sessionId = cookieStore.get(SESSION_COOKIE_NAME)?.value ?? null;
-  const hasSession = sessionId ? sessionStore.get(sessionId) !== undefined : false;
+  const hasSession = sessionId ? (await sessionStore.get(sessionId)) !== undefined : false;
 
   return (
     <main className="flex min-h-[calc(100vh-48px)] items-center justify-center p-6">

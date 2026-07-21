@@ -16,7 +16,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const sessionId = getSessionIdFromRequest(request);
     if (sessionId) {
-      sessionStore.evict(sessionId);
+      await sessionStore.evict(sessionId);
     }
 
     const res = NextResponse.json(ok(null));
