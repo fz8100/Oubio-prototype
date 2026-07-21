@@ -20,12 +20,12 @@ export default async function HomePage() {
         <Typography variant="body-small" className="mt-2">
           {t("common.appDescription")}
         </Typography>
-        <div className="mt-4 flex items-center justify-center gap-2">
-          <Badge variant="neutral">{t("demo.demoDataIndicator")}</Badge>
-          <Badge variant="info">{t("demo.sessionIsolated")}</Badge>
-        </div>
         <div className="mt-6 flex justify-center gap-3">
           {hasSession ? <ResumeDemoButton /> : <StartDemoButton />}
+        </div>
+        <div className="mt-4 flex flex-col items-center gap-2">
+          <Badge variant="neutral">{t("demo.demoDataIndicator")}</Badge>
+          <Badge variant="info">{t("demo.sessionIsolated")}</Badge>
         </div>
       </Card>
     </main>

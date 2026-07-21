@@ -1,5 +1,4 @@
 import { getAppNow } from "@/lib/dates";
-import { newId } from "@/lib/dynamo/ids";
 import { ACCOUNTS, INVOICES } from "@/lib/dynamo/seed-data";
 import { AccountRepository } from "@/lib/dynamo/repositories/accounts";
 import { InvoiceRepository } from "@/lib/dynamo/repositories/invoices";
@@ -15,9 +14,9 @@ import { SESSION_IDLE_MS, type SessionState } from "@/lib/session/types";
  * Build a fresh SessionState from the canonical seed fixtures.
  *
  * The function is pure given the same `now` value — it does not touch
- * DynamoDB or any external state. All IDs are generated via `newId()`
- * which uses Math.random() internally for fingerprinting, so callers
- * should treat the result as non-deterministic across runs.
+ * DynamoDB or any external state. All IDs are generated via
+ * `crypto.randomUUID()` for cryptographic safety; callers should
+ * treat the result as non-deterministic across runs.
  *
  * @param now - Clock value used for `createdAt` / `updatedAt` / `expiresAt`.
  *              Defaults to `getAppNow()`.
@@ -38,7 +37,7 @@ export function buildSessionState(now?: Date): SessionState {
 
   // Build accounts
   for (const seed of ACCOUNTS) {
-    const id = newId();
+    const id = crypto.randomUUID();
     const item = AccountRepository.toItem({
       id,
       name: seed.name,
@@ -60,7 +59,7 @@ export function buildSessionState(now?: Date): SessionState {
 
   // Build invoices
   for (const seed of INVOICES) {
-    const id = newId();
+    const id = crypto.randomUUID();
     const accountId = accountIdByName.get(seed.accountName);
     if (!accountId) {
       throw new Error(

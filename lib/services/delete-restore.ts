@@ -10,6 +10,7 @@ import {
 } from "@/lib/services/invoice-undo";
 import { getAppNow } from "@/lib/dates";
 import { InvoiceRepository } from "@/lib/dynamo/repositories/invoices";
+import { runTransaction } from "@/lib/dynamo/transactions";
 
 export type DeleteRestoreEligibility =
   | "ELIGIBLE"
@@ -82,6 +83,7 @@ export async function restoreDeletedInvoice(
 
   const restoredVersion = (log.versionAtExecution ?? 0) + 1;
   const now = getAppNow();
+  const nowIso = now.toISOString();
   const restoredItem = InvoiceRepository.toItem({
     id: log.targetId,
     invoiceNumber: snapshot.invoiceNumber ?? log.entityLabel,
@@ -96,8 +98,33 @@ export async function restoreDeletedInvoice(
     updatedAt: now,
   });
 
-  await ds.invoices.create(restoredItem);
-  await ds.actionLogs.markReverted(log.id, now);
+  if (ds.source === "dynamo") {
+    await runTransaction([
+      {
+        Put: {
+          Item: restoredItem,
+          ConditionExpression: "attribute_not_exists(PK)",
+        },
+      },
+      {
+        Update: {
+          Key: { PK: log.PK, SK: log.SK },
+          UpdateExpression: "SET #st = :status, #ra = :revertedAt",
+          ExpressionAttributeNames: {
+            "#st": "status",
+            "#ra": "revertedAt",
+          },
+          ExpressionAttributeValues: {
+            ":status": "REVERTED",
+            ":revertedAt": nowIso,
+          },
+        },
+      },
+    ]);
+  } else {
+    await ds.invoices.create(restoredItem);
+    await ds.actionLogs.markReverted(log.id, now);
+  }
 
   return {
     actionLogId: log.id,
@@ -110,6 +137,6 @@ export async function restoreDeletedInvoice(
       { label: "Amount", from: "—", restoredTo: centsDisplay(snapshot.amountCents) },
     ],
     restoredVersion,
-    restoredAt: now.toISOString(),
+    restoredAt: nowIso,
   };
 }

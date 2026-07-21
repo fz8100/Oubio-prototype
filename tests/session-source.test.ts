@@ -105,6 +105,12 @@ describe("SessionCounterRepo", () => {
   });
 
   it("wipe() restores the seed counts and resets the counter", async () => {
+    // Bump the counter to a known value so the wipe has a real effect.
+    const initial = await ds.counters.getNext();
+    const nextBeforeWipe = await ds.counters.getNext();
+    expect(nextBeforeWipe).toBeGreaterThan(initial);
+
+    // Add a post-seed invoice so wipe has visible work to undo.
     await ds.invoices.create({
       PK: "",
       SK: "",
@@ -127,8 +133,17 @@ describe("SessionCounterRepo", () => {
       createdAt: "2026-07-01T00:00:00.000Z",
       updatedAt: "2026-07-01T00:00:00.000Z",
     });
+
     await ds.wipe();
     expect((await ds.invoices.listAll()).length).toBe(14);
     expect(await ds.invoices.findByNumber("INV-2026-2000")).toBeNull();
+
+    // The counter must be re-derived from the seed after a wipe, so
+    // the first value returned after wipe equals the first value
+    // returned from a fresh session.
+    const afterWipeFirst = await ds.counters.getNext();
+    const freshDs = new SessionDataSource(buildSessionState());
+    const freshFirst = await freshDs.counters.getNext();
+    expect(afterWipeFirst).toBe(freshFirst);
   });
 });

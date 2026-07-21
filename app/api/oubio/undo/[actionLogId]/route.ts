@@ -27,6 +27,7 @@ import type { CanvasDocument } from "@/lib/canvas/schema";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
 import { undoResultSchema } from "./schema";
 import { getDataSource } from "@/lib/data-source";
+import { withSession } from "@/lib/session/with-session";
 import { getActionLogById } from "@/lib/queries/history";
 import { restoreDeletedInvoice } from "@/lib/services/delete-restore";
 
@@ -39,72 +40,74 @@ function respondPayload(obj: unknown) {
   return NextResponse.json(ok(obj));
 }
 
-export async function POST(
-  _request: NextRequest,
-  { params }: { params: Promise<{ actionLogId: string }> },
-) {
-  try {
-    const actionLogId = parseRouteId((await params).actionLogId);
+export const POST = withSession(
+  async (
+    _request: NextRequest,
+    { params }: { params: Promise<{ actionLogId: string }> },
+  ) => {
+    try {
+      const actionLogId = parseRouteId((await params).actionLogId);
 
-    const ds_undo = getDataSource();
-    const entry = await getActionLogById(ds_undo, actionLogId);
-    if (!entry) {
-      return respondDoc(composeRecordNotFoundSurface("Action log"));
-    }
+      const ds = getDataSource();
+      const entry = await getActionLogById(ds, actionLogId);
+      if (!entry) {
+        return respondDoc(composeRecordNotFoundSurface("Action log"));
+      }
 
-    let result;
-    if (entry.isCreate && entry.actionType === "CREATE_INVOICE") {
-      result = await undoInvoiceCreate(ds_undo, { actionLogId });
-    } else if (entry.isUpdate && entry.actionType === "UPDATE_INVOICE") {
-      result = await undoInvoiceUpdate(ds_undo, { actionLogId });
-    } else if (entry.isDelete && entry.actionType === "DELETE_INVOICE") {
-      result = await restoreDeletedInvoice(ds_undo, { actionLogId });
-    } else {
-      return respondDoc(composeRecordNotFoundSurface("Undo action type"));
-    }
+      let result;
+      if (entry.isCreate && entry.actionType === "CREATE_INVOICE") {
+        result = await undoInvoiceCreate(ds, { actionLogId });
+      } else if (entry.isUpdate && entry.actionType === "UPDATE_INVOICE") {
+        result = await undoInvoiceUpdate(ds, { actionLogId });
+      } else if (entry.isDelete && entry.actionType === "DELETE_INVOICE") {
+        result = await restoreDeletedInvoice(ds, { actionLogId });
+      } else {
+        return respondDoc(composeRecordNotFoundSurface("Undo action type"));
+      }
 
-    const validated = undoResultSchema.parse(result);
-    const document = composeUndoReceipt(validated);
+      const validated = undoResultSchema.parse(result);
+      const document = composeUndoReceipt(validated);
 
-    return respondPayload({ document, undoResult: validated });
-  } catch (error) {
-    if (error instanceof UndoConcurrentChangeError) {
-      try {
-        const actionLogId = parseRouteId((await params).actionLogId);
-        const ds_undo = getDataSource();
-        const entry = await getActionLogById(ds_undo, actionLogId);
-        if (!entry) {
-          return respondDoc(composeRecordNotFoundSurface("Action log"));
-        }
+      return respondPayload({ document, undoResult: validated });
+    } catch (error) {
+      if (error instanceof UndoConcurrentChangeError) {
+        try {
+          const actionLogId = parseRouteId((await params).actionLogId);
+          const ds = getDataSource();
+          const entry = await getActionLogById(ds, actionLogId);
+          if (!entry) {
+            return respondDoc(composeRecordNotFoundSurface("Action log"));
+          }
 
-        let blocked;
-        if (entry.isCreate && entry.actionType === "CREATE_INVOICE") {
-          blocked = await blockUndoInvoiceCreate(ds_undo, { actionLogId });
-        } else if (entry.isUpdate && entry.actionType === "UPDATE_INVOICE") {
-          blocked = await blockUndoInvoiceUpdate(ds_undo, { actionLogId });
-        } else {
+          let blocked;
+          if (entry.isCreate && entry.actionType === "CREATE_INVOICE") {
+            blocked = await blockUndoInvoiceCreate(ds, { actionLogId });
+          } else if (entry.isUpdate && entry.actionType === "UPDATE_INVOICE") {
+            blocked = await blockUndoInvoiceUpdate(ds, { actionLogId });
+          } else {
+            return respondDoc(composeDatabaseFailureSurface());
+          }
+
+          const document = composeManualReview(blocked);
+          return respondPayload({ document, blockedUndo: blocked });
+        } catch {
           return respondDoc(composeDatabaseFailureSurface());
         }
-
-        const document = composeManualReview(blocked);
-        return respondPayload({ document, blockedUndo: blocked });
-      } catch {
-        return respondDoc(composeDatabaseFailureSurface());
       }
-    }
 
-    if (error instanceof UndoNotEligibleError) {
-      return respondDoc(composeUndoCompletedSurface(error.message));
+      if (error instanceof UndoNotEligibleError) {
+        return respondDoc(composeUndoCompletedSurface(error.message));
+      }
+      if (error instanceof UndoInvoiceMissingError) {
+        return respondDoc(composeRecordDeletedSurface(error.message));
+      }
+      if (error instanceof UndoAccountMissingError) {
+        return respondDoc(composeMissingAccountRelationSurface(error.message));
+      }
+      if (error instanceof UndoSnapshotMalformedError) {
+        return respondDoc(composeMalformedSnapshotSurface());
+      }
+      return respondDoc(composeDatabaseFailureSurface());
     }
-    if (error instanceof UndoInvoiceMissingError) {
-      return respondDoc(composeRecordDeletedSurface(error.message));
-    }
-    if (error instanceof UndoAccountMissingError) {
-      return respondDoc(composeMissingAccountRelationSurface(error.message));
-    }
-    if (error instanceof UndoSnapshotMalformedError) {
-      return respondDoc(composeMalformedSnapshotSurface());
-    }
-    return respondDoc(composeDatabaseFailureSurface());
-  }
-}
+  },
+);

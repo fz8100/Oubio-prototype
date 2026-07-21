@@ -9,5 +9,8 @@
   "placeholderInvoices": "Invoices table with filters will render here",
   "placeholderCanvas": "Oubio Canvas will render here",
   "sprintLabel": "Sprint {{number}}",
-  "sessionIsolated": "Your session is isolated"
+  "sessionIsolated": "Your session is isolated",
+  "sessionResetSuccess": "Demo data has been reset for this session.",
+  "sessionResetFailed": "Could not reset the demo session. Please try again.",
+  "sessionExpired": "Your demo session has expired. Start a new demo to continue."
 }

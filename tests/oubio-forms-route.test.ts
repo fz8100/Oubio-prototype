@@ -1,23 +1,26 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { POST as submitInvoiceForm } from "@/app/api/oubio/forms/invoice/route";
 import { invoiceFormDataSchema } from "@/app/api/oubio/forms/invoice/schema";
-import { seedDatabase } from "@/lib/services/seed-service";
 import { apiResponseSchema } from "@/lib/errors";
 import { testData } from "@/tests/test-data";
+import { setupTestSession, type RouteTestContext } from "./test-session";
 
 const envelopeSchema = apiResponseSchema(invoiceFormDataSchema);
 
+let test: RouteTestContext;
+
 beforeEach(async () => {
-  await seedDatabase();
+  test = await setupTestSession();
 });
+afterEach(() => test.evict());
 
 async function submit(body: unknown): Promise<Response> {
   return submitInvoiceForm(
-    new NextRequest("http://localhost/api/oubio/forms/invoice", {
+    test.request("http://localhost/api/oubio/forms/invoice", {
       method: "POST",
       body: JSON.stringify(body),
     }),
+    { params: Promise.resolve({}) },
   );
 }
 
@@ -193,10 +196,11 @@ describe("POST /api/oubio/forms/invoice", () => {
 
   it("rejects malformed JSON", async () => {
     const response = await submitInvoiceForm(
-      new NextRequest("http://localhost/api/oubio/forms/invoice", {
+      test.request("http://localhost/api/oubio/forms/invoice", {
         method: "POST",
         body: "{not json",
       }),
+      { params: Promise.resolve({}) },
     );
     expect(response.status).toBe(400);
   });

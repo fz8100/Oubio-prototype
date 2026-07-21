@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDataSource } from "@/lib/data-source";
+import { withSession } from "@/lib/session/with-session";
 import { AppError, ok, toHttpError } from "@/lib/errors";
 import {
   InvoiceNoChangeError,
@@ -11,7 +12,7 @@ import { composeInvoiceUpdateReceiptSurface } from "@/lib/canvas/composers";
 import { formatDate, getAppNow } from "@/lib/dates";
 import { invoiceUpdateRequestSchema } from "./schema";
 
-export async function POST(request: NextRequest) {
+export const POST = withSession(async (request: NextRequest) => {
   try {
     let body: unknown;
     try {
@@ -97,4 +98,4 @@ export async function POST(request: NextRequest) {
     const err = toHttpError(error);
     return NextResponse.json(err.body, { status: err.status });
   }
-}
+});

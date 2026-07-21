@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME } from "@/lib/cookies/session";
+import { t } from "@/locales";
 
 const EXEMPT_PATHS = [
   "/api/oubio/session/start",
@@ -34,14 +35,20 @@ function readCookieFromHeader(request: NextRequest, name: string): string | null
   return null;
 }
 
+interface EdgeSessionState {
+  expiresAt: string;
+}
+
 /**
  * Access the in-memory session store from globalThis (Edge-compatible).
+ * Returns only the fields the middleware needs.
  */
-function getSessionFromEdge(sessionId: string): unknown {
+function getSessionFromEdge(sessionId: string): EdgeSessionState | undefined {
   const g = globalThis as Record<string, unknown>;
   const store = g["__oubioSessionStore__"];
   if (!(store instanceof Map)) return undefined;
-  return store.get(sessionId);
+  const value = store.get(sessionId) as EdgeSessionState | undefined;
+  return value;
 }
 
 export function middleware(request: NextRequest): NextResponse {
@@ -65,13 +72,21 @@ export function middleware(request: NextRequest): NextResponse {
     const res = blockRequest(request, pathname);
     res.headers.set(
       "set-cookie",
-      `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=lax`,
+      `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
     );
     return res;
   }
 
-  // Session is valid — allow
-  return NextResponse.next();
+  // Session is valid — refresh the Max-Age and allow
+  const expiresAtMs = new Date(state.expiresAt).getTime();
+  const nowMs = Date.now();
+  const maxAge = Math.max(0, Math.floor((expiresAtMs - nowMs) / 1000));
+  const res = NextResponse.next();
+  res.headers.set(
+    "set-cookie",
+    `${SESSION_COOKIE_NAME}=${sessionId}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax`,
+  );
+  return res;
 }
 
 function blockRequest(request: NextRequest, pathname: string): NextResponse {
@@ -82,7 +97,7 @@ function blockRequest(request: NextRequest, pathname: string): NextResponse {
         ok: false,
         error: {
           code: "NO_SESSION",
-          message: "No active session. Please start a demo from the home page.",
+          message: t("errors.noSession"),
         },
       },
       { status: 401 },
@@ -93,5 +108,12 @@ function blockRequest(request: NextRequest, pathname: string): NextResponse {
 }
 
 export const config = {
-  matcher: ["/crm/:path*", "/workspace/:path*", "/api/oubio/:path*"],
+  matcher: [
+    "/crm/:path*",
+    "/workspace/:path*",
+    "/api/oubio/:path*",
+    "/api/accounts/:path*",
+    "/api/invoices/:path*",
+    "/api/dashboard",
+  ],
 };

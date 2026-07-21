@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withSession } from "@/lib/session/with-session";
 import { planRequest } from "@/lib/services/planner";
 import { plannerResultSchema } from "@/lib/planner/schema";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
@@ -44,7 +45,7 @@ function safeCanvasDoc(doc: unknown): unknown {
   return validated.data;
 }
 
-export async function POST(request: NextRequest) {
+export const POST = withSession(async (request: NextRequest) => {
   try {
     let body: unknown;
     try {
@@ -234,4 +235,4 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json(ok(composeDatabaseFailureSurface()));
   }
-}
+});

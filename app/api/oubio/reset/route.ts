@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ok, toHttpError, validationError } from "@/lib/errors";
+import { AppError, ok, toHttpError } from "@/lib/errors";
+import { getAppNow } from "@/lib/dates";
 import { getEnv } from "@/lib/env";
 import { seedDatabase } from "@/lib/services/seed-service";
 
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
 
   if (!env.FOUNDER_SANDBOX) {
     const err = toHttpError(
-      validationError("Reset is only available in the founder sandbox."),
+      new AppError("VALIDATION_ERROR", "Reset is only available in the founder sandbox."),
     );
     return NextResponse.json(err.body, { status: err.status });
   }
@@ -30,16 +31,16 @@ export async function POST(request: NextRequest) {
 
   if (!token || token !== env.DEMO_RESET_TOKEN) {
     const err = toHttpError(
-      validationError("Unauthorized. Provide a valid reset token."),
+      new AppError("VALIDATION_ERROR", "Unauthorized. Provide a valid reset token."),
     );
     return NextResponse.json(err.body, { status: 403 });
   }
 
   if (resetInProgress) {
     const err = toHttpError(
-      validationError("A reset is already in progress. Please wait."),
+      new AppError("CONFLICT", "A reset is already in progress. Please wait."),
     );
-    return NextResponse.json(err.body, { status: 409 });
+    return NextResponse.json(err.body, { status: err.status });
   }
 
   try {
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       ok({
         message: "Demo data has been reset successfully.",
-        timestamp: new Date().toISOString(),
+        timestamp: getAppNow().toISOString(),
       }),
     );
   } catch (error) {

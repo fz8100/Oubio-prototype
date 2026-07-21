@@ -11,27 +11,30 @@ import { formatDate } from "@/lib/dates";
 import { parseRouteId } from "@/lib/http/request-validation";
 import type { BlockedUndoData } from "@/lib/services/invoice-undo";
 import { getDataSource } from "@/lib/data-source";
+import { withSession } from "@/lib/session/with-session";
 import { centsDisplay } from "@/lib/services/invoice-undo";
 
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ actionLogId: string }> },
-) {
-  try {
-    const ds = getDataSource();
-    const actionLogId = parseRouteId((await params).actionLogId);
-    const entry = await getActionLogById(ds, actionLogId);
-    if (!entry) {
-      const err = toHttpError(new AppError("NOT_FOUND", "Action not found"));
+export const GET = withSession(
+  async (
+    _request: NextRequest,
+    { params }: { params: Promise<{ actionLogId: string }> },
+  ) => {
+    try {
+      const ds = getDataSource();
+      const actionLogId = parseRouteId((await params).actionLogId);
+      const entry = await getActionLogById(ds, actionLogId);
+      if (!entry) {
+        const err = toHttpError(new AppError("NOT_FOUND", "Action not found"));
+        return NextResponse.json(err.body, { status: err.status });
+      }
+      const document = await rebuildSurface(entry);
+      return NextResponse.json(ok({ document, actionLogId: entry.id }));
+    } catch (error) {
+      const err = toHttpError(error);
       return NextResponse.json(err.body, { status: err.status });
     }
-    const document = await rebuildSurface(entry);
-    return NextResponse.json(ok({ document, actionLogId: entry.id }));
-  } catch (error) {
-    const err = toHttpError(error);
-    return NextResponse.json(err.body, { status: err.status });
-  }
-}
+  },
+);
 
 async function rebuildSurface(entry: ActionLogListEntry) {
   if (entry.status === "REVERT_BLOCKED") {

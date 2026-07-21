@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withSession } from "@/lib/session/with-session";
 import { getDataSource } from "@/lib/data-source";
 import { getInvoiceById } from "@/lib/queries/invoices";
 import { ok, toHttpError, notFound, validationError } from "@/lib/errors";
@@ -28,96 +29,94 @@ const updateSchema = z
     path: ["dueAt"],
   });
 
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    const ds = getDataSource();
-    const id = parseRouteId((await params).id);
-    const invoice = await getInvoiceById(ds, id);
-    if (!invoice) {
-      const err = toHttpError(notFound("Invoice"));
-      return NextResponse.json(err.body, { status: err.status });
-    }
-    return NextResponse.json(ok(invoice));
-  } catch (error) {
-    const err = toHttpError(error);
-    return NextResponse.json(err.body, { status: err.status });
-  }
-}
-
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    const id = parseRouteId((await params).id);
-
-    const body = await request.json();
-    const parsed = updateSchema.safeParse(body);
-
-    if (!parsed.success) {
-      const err = toHttpError(validationError("Invalid invoice update parameters"));
-      return NextResponse.json(err.body, { status: err.status });
-    }
-
-    const ds = getDataSource();
-    const { expectedVersion, issuedAt, dueAt, ...data } = parsed.data;
-
-    const account = await ds.accounts.getById(data.accountId);
-    if (!account) {
-      return NextResponse.json(
-        {
-          ok: false as const,
-          error: {
-            code: "VALIDATION_ERROR",
-            message: "Selected account does not exist.",
-            recovery: "Select a valid account.",
-          },
-        },
-        { status: 400 },
-      );
-    }
-
+export const GET = withSession(
+  async (_request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
     try {
-      await ds.invoices.updateById(id, expectedVersion, {
-        accountId: data.accountId,
-        description: data.description,
-        amountCents: data.amountCents,
-        status: data.status,
-        issuedAt: utcMidnightFromDateOnly(issuedAt).toISOString(),
-        dueAt: utcMidnightFromDateOnly(dueAt).toISOString(),
-      });
+      const ds = getDataSource();
+      const id = parseRouteId((await params).id);
+      const invoice = await getInvoiceById(ds, id);
+      if (!invoice) {
+        const err = toHttpError(notFound("Invoice"));
+        return NextResponse.json(err.body, { status: err.status });
+      }
+      return NextResponse.json(ok(invoice));
     } catch (error) {
-      if (isInvoiceUpdateConflict(error)) {
+      const err = toHttpError(error);
+      return NextResponse.json(err.body, { status: err.status });
+    }
+  },
+);
+
+export const PATCH = withSession(
+  async (request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
+    try {
+      const id = parseRouteId((await params).id);
+
+      const body = await request.json();
+      const parsed = updateSchema.safeParse(body);
+
+      if (!parsed.success) {
+        const err = toHttpError(validationError("Invalid invoice update parameters"));
+        return NextResponse.json(err.body, { status: err.status });
+      }
+
+      const ds = getDataSource();
+      const { expectedVersion, issuedAt, dueAt, ...data } = parsed.data;
+
+      const account = await ds.accounts.getById(data.accountId);
+      if (!account) {
         return NextResponse.json(
           {
             ok: false as const,
             error: {
-              code: "CONFLICT",
-              message:
-                "This invoice was changed by another action. Please refresh and try again.",
-              recovery: "Refresh the page and re-apply your changes.",
+              code: "VALIDATION_ERROR",
+              message: "Selected account does not exist.",
+              recovery: "Select a valid account.",
             },
           },
-          { status: 409 },
+          { status: 400 },
         );
       }
-      throw error;
-    }
 
-    const updated = await getInvoiceById(ds, id);
-    if (!updated) {
-      const err = toHttpError(notFound("Invoice"));
+      try {
+        await ds.invoices.updateById(id, expectedVersion, {
+          accountId: data.accountId,
+          description: data.description,
+          amountCents: data.amountCents,
+          status: data.status,
+          issuedAt: utcMidnightFromDateOnly(issuedAt).toISOString(),
+          dueAt: utcMidnightFromDateOnly(dueAt).toISOString(),
+        });
+      } catch (error) {
+        if (isInvoiceUpdateConflict(error)) {
+          return NextResponse.json(
+            {
+              ok: false as const,
+              error: {
+                code: "CONFLICT",
+                message:
+                  "This invoice was changed by another action. Please refresh and try again.",
+                recovery: "Refresh the page and re-apply your changes.",
+              },
+            },
+            { status: 409 },
+          );
+        }
+        throw error;
+      }
+
+      const updated = await getInvoiceById(ds, id);
+      if (!updated) {
+        const err = toHttpError(notFound("Invoice"));
+        return NextResponse.json(err.body, { status: err.status });
+      }
+      return NextResponse.json(ok(updated));
+    } catch (error) {
+      const err = toHttpError(error);
       return NextResponse.json(err.body, { status: err.status });
     }
-    return NextResponse.json(ok(updated));
-  } catch (error) {
-    const err = toHttpError(error);
-    return NextResponse.json(err.body, { status: err.status });
-  }
-}
+  },
+);
 
 function isInvoiceUpdateConflict(error: unknown): boolean {
   if (error instanceof ConditionalCheckFailedException) return true;

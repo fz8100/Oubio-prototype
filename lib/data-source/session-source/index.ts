@@ -1,3 +1,4 @@
+import { getAppNow } from "@/lib/dates";
 import { buildSessionState } from "@/lib/session/seed";
 import type { SessionState } from "@/lib/session/types";
 import type { DataSource } from "@/lib/data-source/types";
@@ -30,7 +31,10 @@ export class SessionDataSource implements DataSource {
   readonly pendingActions: SessionPendingActionRepo;
   readonly counters: SessionCounterRepo;
 
-  constructor(private state: SessionState) {
+  private readonly state: SessionState;
+
+  constructor(state: SessionState) {
+    this.state = state;
     this.accounts = new SessionAccountRepo(state);
     this.invoices = new SessionInvoiceRepo(state);
     this.actionLogs = new SessionActionLogRepo(state);
@@ -42,9 +46,11 @@ export class SessionDataSource implements DataSource {
    * Wipe and re-seed the session in place.
    * Preserves the session id and creation time.
    * All maps and indexes are replaced.
+   * The counter is automatically reset because its backing value is
+   * stored on the SessionState via the SessionCounterRepo.
    */
   async wipe(): Promise<void> {
-    const fresh = buildSessionState(new Date());
+    const fresh = buildSessionState(getAppNow());
     // Preserve identity metadata from the original session
     const id = this.state.id;
     const createdAt = this.state.createdAt;
@@ -58,5 +64,8 @@ export class SessionDataSource implements DataSource {
     this.state.actionLogIdsByTarget = fresh.actionLogIdsByTarget;
     this.state.id = id;
     this.state.createdAt = createdAt;
+    // Reset the counter so the next getNext() is re-derived from the
+    // freshly seeded invoice numbers.
+    delete (this.state as SessionState & { __counterNext?: number }).__counterNext;
   }
 }

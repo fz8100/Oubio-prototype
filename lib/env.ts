@@ -67,6 +67,14 @@ export function isFounderSandbox(): boolean {
   return getEnv().FOUNDER_SANDBOX;
 }
 
+export function isProductionEnv(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
+export function isTestEnv(): boolean {
+  return process.env.NODE_ENV === "test";
+}
+
 export function getDemoNow(): Date {
   return new Date(getEnv().DEMO_NOW);
 }

@@ -1,16 +1,3 @@
-import { AccountRepository } from "@/lib/dynamo/repositories/accounts";
-import { InvoiceRepository } from "@/lib/dynamo/repositories/invoices";
-import { ActionLogRepository } from "@/lib/dynamo/repositories/action-logs";
-import { PendingActionRepository } from "@/lib/dynamo/repositories/pending-actions";
-import { CounterRepository } from "@/lib/dynamo/repositories/counters";
-import { seedDatabase } from "@/lib/services/seed-service";
-
-// Singleton repo instances used by DynamoDataSource
-const accountsRepo = new AccountRepository();
-const invoicesRepo = new InvoiceRepository();
-const actionLogsRepo = new ActionLogRepository();
-const pendingActionsRepo = new PendingActionRepository();
-const countersRepo = new CounterRepository();
 import type {
   DataSource,
   AccountRepo,
@@ -25,6 +12,19 @@ import type {
   ActionLogItem,
   PendingActionItem,
 } from "@/lib/dynamo/entities";
+import { AccountRepository } from "@/lib/dynamo/repositories/accounts";
+import { InvoiceRepository } from "@/lib/dynamo/repositories/invoices";
+import { ActionLogRepository } from "@/lib/dynamo/repositories/action-logs";
+import { PendingActionRepository } from "@/lib/dynamo/repositories/pending-actions";
+import { CounterRepository } from "@/lib/dynamo/repositories/counters";
+import { seedDatabase } from "@/lib/services/seed-service";
+
+// Singleton repo instances used by DynamoDataSource
+const accountsRepo = new AccountRepository();
+const invoicesRepo = new InvoiceRepository();
+const actionLogsRepo = new ActionLogRepository();
+const pendingActionsRepo = new PendingActionRepository();
+const countersRepo = new CounterRepository();
 
 /**
  * DataSource implementation that delegates every call to the existing
@@ -67,7 +67,11 @@ export class DynamoDataSource implements DataSource {
     list: (filter) => actionLogsRepo.list(filter),
     listByTarget: async (targetId: string) => {
       const all = await actionLogsRepo.list();
-      return all.filter((log) => log.targetId === targetId);
+      const filtered = all.filter((log) => log.targetId === targetId);
+      filtered.sort(
+        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+      );
+      return filtered;
     },
     countAll: () => actionLogsRepo.countAll(),
     updateById: (id, updates) => actionLogsRepo.updateById(id, updates),

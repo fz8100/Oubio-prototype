@@ -1,4 +1,6 @@
 import type { AccountItem } from "@/lib/dynamo/entities";
+import { getAppNow } from "@/lib/dates";
+import { ConflictError } from "@/lib/data-source/errors";
 import type { AccountRepo } from "@/lib/data-source/types";
 import type { SessionState } from "@/lib/session/types";
 
@@ -39,8 +41,8 @@ export class SessionAccountRepo implements AccountRepo {
     updates: Partial<Omit<AccountItem, "PK" | "SK" | "entityType" | "id">>,
   ): Promise<AccountItem> {
     const current = this.state.accounts.get(id);
-    if (!current) throw new Error("Account not found");
-    if (current.version !== expectedVersion) throw new Error("Account not found");
+    if (!current) throw new ConflictError("Account not found");
+    if (current.version !== expectedVersion) throw new ConflictError("Account not found");
 
     const nextVersion = expectedVersion + 1;
     const nextStatus = (updates.status as string) ?? current.status;
@@ -52,7 +54,7 @@ export class SessionAccountRepo implements AccountRepo {
       status: nextStatus as AccountItem["status"],
       GSI1SK: `STATUS#${nextStatus}#NAME#${nextName}`,
       version: nextVersion,
-      updatedAt: new Date().toISOString(),
+      updatedAt: getAppNow().toISOString(),
     };
 
     this.state.accounts.set(id, updated);

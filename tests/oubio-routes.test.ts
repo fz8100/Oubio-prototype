@@ -1,23 +1,26 @@
-import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { POST as planOubio } from "@/app/api/oubio/plan/route";
 import { POST as runOubio } from "@/app/api/oubio/run/route";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
 import { apiResponseSchema } from "@/lib/errors";
 import { plannerResultSchema } from "@/lib/planner/schema";
-import { seedDatabase } from "@/lib/services/seed-service";
 import { testData } from "@/tests/test-data";
+import { setupTestSession, type RouteTestContext } from "./test-session";
+
+let test: RouteTestContext;
 
 beforeEach(async () => {
-  await seedDatabase();
+  test = await setupTestSession();
 });
+afterEach(() => test.evict());
 
 async function run(request: unknown) {
   return runOubio(
-    new NextRequest("http://localhost/api/oubio/run", {
+    test.request("http://localhost/api/oubio/run", {
       method: "POST",
       body: JSON.stringify(request),
     }),
+    { params: Promise.resolve({}) },
   );
 }
 
@@ -173,8 +176,6 @@ describe("Oubio query route", () => {
         })
       ).json(),
     );
-    // The demo parser should not match this minimal request, so it should
-    // either fall through to UNKNOWN or render a parser error.
     expect(envelope.ok).toBe(true);
     if (!envelope.ok) return;
     const firstBlock = envelope.data.blocks[0];
@@ -224,10 +225,11 @@ describe("Oubio query route", () => {
 
   it("shares the validated planning path with the diagnostics route", async () => {
     const response = await planOubio(
-      new NextRequest("http://localhost/api/oubio/plan", {
+      test.request("http://localhost/api/oubio/plan", {
         method: "POST",
         body: JSON.stringify({ request: "  pending   invoices " }),
       }),
+      { params: Promise.resolve({}) },
     );
     expect(response.status).toBe(200);
     const envelope = apiResponseSchema(plannerResultSchema).parse(await response.json());
@@ -235,10 +237,11 @@ describe("Oubio query route", () => {
     if (envelope.ok) expect(envelope.data.intent).toBe("QUERY_INVOICES");
 
     const invalid = await planOubio(
-      new NextRequest("http://localhost/api/oubio/plan", {
+      test.request("http://localhost/api/oubio/plan", {
         method: "POST",
         body: JSON.stringify({ request: " ", extra: true }),
       }),
+      { params: Promise.resolve({}) },
     );
     expect(invalid.status).toBe(400);
   });

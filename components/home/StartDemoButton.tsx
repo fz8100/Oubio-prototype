@@ -20,6 +20,7 @@ export function StartDemoButton() {
       await apiRequest("/api/oubio/session/start", sessionStartResponseSchema, {
         method: "POST",
       });
+      setLoading(false);
       router.push("/crm");
     } catch {
       setError(true);

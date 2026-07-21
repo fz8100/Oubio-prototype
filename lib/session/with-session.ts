@@ -1,16 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionIdFromRequest, clearSessionCookie } from "@/lib/cookies/session";
+import { getAppNow } from "@/lib/dates";
+import { AppError, toHttpError } from "@/lib/errors";
 import { sessionStore } from "@/lib/session";
 import { SessionDataSource } from "@/lib/data-source/session-source";
 import { runWithDataSource } from "@/lib/data-source";
-
-/**
- * Type representing a Next.js App Router route handler.
- */
-type RouteHandler = (
-  request: NextRequest,
-  ctx?: { params: Promise<Record<string, string>> },
-) => Promise<NextResponse> | NextResponse;
 
 /**
  * Wraps a route handler so that every request runs inside an
@@ -19,55 +13,48 @@ type RouteHandler = (
  *
  * The wrapper:
  * 1. Reads the `oubio_sid` cookie.
- * 2. If missing or the session is unknown, returns 401 JSON.
+ * 2. If missing or the session is unknown, returns a 401 with the
+ *    localized `NO_SESSION` error.
  * 3. Touches the session (sliding expiration).
  * 4. Calls `runWithDataSource(sessionDataSource, handler)`.
  *
- * Apply to every route handler under `/app/api/oubio/**` EXCEPT
+ * Apply to every route handler under `/app/api/**` EXCEPT
  * the session lifecycle routes (`start`, `end`, `reset`, `GET session`).
+ *
+ * The context type is inferred from the inner handler so each
+ * route file can keep its own typed `ctx.params`
+ * (e.g. `Promise<{ id: string }>`) without widening it to a
+ * structural supertype.
  */
-export function withSession(
-  handler: RouteHandler,
-  options?: { nowProvider?: () => Date },
-): RouteHandler {
-  const wrapped = async (
-    request: NextRequest,
-    ctx?: { params: Promise<Record<string, string>> },
-  ): Promise<NextResponse> => {
+export function withSession<C, R extends Promise<NextResponse> | NextResponse>(
+  handler: (request: NextRequest, ctx: C) => R,
+): (request: NextRequest, ctx: C) => R {
+  const wrapped = (request: NextRequest, ctx: C): R => {
     const sessionId = getSessionIdFromRequest(request);
     if (!sessionId) {
-      return noSessionResponse();
+      return noSessionResponse() as unknown as R;
     }
 
     const state = sessionStore.get(sessionId);
     if (!state) {
       const res = noSessionResponse();
       clearSessionCookie(res);
-      return res;
+      return res as unknown as R;
     }
 
-    const now = options?.nowProvider?.() ?? new Date();
+    const now = getAppNow();
     sessionStore.touch(sessionId, now);
 
     const ds = new SessionDataSource(state);
-    return runWithDataSource(ds, () => handler(request, ctx));
+    return runWithDataSource(ds, () => handler(request, ctx)) as unknown as R;
   };
 
   return wrapped;
 }
 
 function noSessionResponse(): NextResponse {
-  return NextResponse.json(
-    {
-      ok: false,
-      error: {
-        code: "NO_SESSION",
-        message: "No active session. Please start a demo from the home page.",
-      },
-    },
-    { status: 401 },
+  const { status, body } = toHttpError(
+    new AppError("NO_SESSION", "Missing or invalid session"),
   );
+  return NextResponse.json(body, { status });
 }
-
-// Exported for tests only — allows injecting a fixed clock for session touch.
-export const __test_only__ = { withSession };

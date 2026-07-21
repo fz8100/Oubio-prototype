@@ -38,8 +38,9 @@ describe("session cookie helpers", () => {
 
   it("refreshSessionCookie derives Max-Age from expiresAt", () => {
     const res = makeRes();
-    const expiresAt = new Date(Date.now() + 600_000);
-    refreshSessionCookie(res, "abc", expiresAt);
+    const now = new Date("2026-07-18T12:00:00.000Z");
+    const expiresAt = new Date(now.getTime() + 600_000);
+    refreshSessionCookie(res, "abc", expiresAt, now);
     const header = res.headers.get("set-cookie") ?? "";
     const match = header.match(/Max-Age=(\d+)/);
     expect(match).not.toBeNull();

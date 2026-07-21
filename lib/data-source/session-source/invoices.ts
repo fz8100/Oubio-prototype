@@ -1,4 +1,6 @@
 import type { InvoiceItem } from "@/lib/dynamo/entities";
+import { getAppNow } from "@/lib/dates";
+import { ConflictError } from "@/lib/data-source/errors";
 import type { InvoiceRepo } from "@/lib/data-source/types";
 import type { SessionState } from "@/lib/session/types";
 
@@ -88,11 +90,11 @@ export class SessionInvoiceRepo implements InvoiceRepo {
     updates: Partial<Omit<InvoiceItem, "PK" | "SK" | "entityType" | "id">>,
   ): Promise<InvoiceItem> {
     const current = this.state.invoices.get(id);
-    if (!current) throw new Error("Invoice not found");
-    if (current.version !== expectedVersion) throw new Error("Invoice not found");
+    if (!current) throw new ConflictError("Invoice not found");
+    if (current.version !== expectedVersion) throw new ConflictError("Invoice not found");
 
     const nextVersion = expectedVersion + 1;
-    const updatedAtIso = new Date().toISOString();
+    const updatedAtIso = getAppNow().toISOString();
     const nextIssuedAt = updates.issuedAt ?? current.issuedAt;
     const nextDueAt = updates.dueAt ?? current.dueAt;
     const inverseUpdated = updatedAtIso.replace(/[T:]/g, "-").replace(/\./g, "-");
@@ -114,8 +116,8 @@ export class SessionInvoiceRepo implements InvoiceRepo {
 
   async deleteById(id: string, expectedVersion: number): Promise<void> {
     const current = this.state.invoices.get(id);
-    if (!current) throw new Error("Invoice not found");
-    if (current.version !== expectedVersion) throw new Error("Invoice not found");
+    if (!current) throw new ConflictError("Invoice not found");
+    if (current.version !== expectedVersion) throw new ConflictError("Invoice not found");
 
     this.state.invoices.delete(id);
     this.state.invoiceIdByNumber.delete(current.invoiceNumber);

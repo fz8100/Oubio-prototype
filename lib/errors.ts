@@ -80,7 +80,7 @@ function safeMessage(code: ErrorCode): string {
     case "INVOICE_NUMBER_COLLISION":
       return t("errors.createInvoiceNumberCollision");
     case "NO_SESSION":
-      return "No active session. Please start a demo from the home page.";
+      return t("errors.noSession");
     case "STALE_SESSION":
       return t("errors.staleSession");
     case "UNDO_COMPLETED":

@@ -16,6 +16,7 @@
   "createInvoiceDatesInvalid": "The due date must be on or after the issue date.",
   "createInvoiceDescriptionInvalid": "Describe the work in 500 characters or fewer.",
   "createInvoiceNumberCollision": "The invoice number allocator could not produce a unique number. Please retry.",
+  "noSession": "No active session. Please start a demo from the home page.",
   "staleSession": "Your session reference is no longer valid. The Canvas has been cleared.",
   "undoCompleted": "This undo action has already been completed.",
   "recordDeleted": "The record was deleted before the undo could complete.",

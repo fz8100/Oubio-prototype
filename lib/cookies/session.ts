@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getAppNow } from "@/lib/dates";
+import { isProductionEnv } from "@/lib/env";
 import { SESSION_MAX_AGE_SECONDS } from "@/lib/session/types";
 
 export const SESSION_COOKIE_NAME = "oubio_sid";
@@ -13,23 +15,27 @@ export function getSessionIdFromRequest(req: NextRequest): string | null {
 
 /**
  * Build the cookie options shared by all session cookie helpers.
+ * Pass `now` to override the clock (useful in tests).
  */
-function cookieOptions(expiresAt?: Date): {
+function cookieOptions(
+  expiresAt?: Date,
+  now?: Date,
+): {
   httpOnly: boolean;
   sameSite: "lax";
   path: string;
   secure: boolean;
   maxAge: number;
 } {
-  const isProd = process.env.NODE_ENV === "production";
+  const clock = now ?? getAppNow();
   const maxAge = expiresAt
-    ? Math.floor((expiresAt.getTime() - Date.now()) / 1000)
+    ? Math.floor((expiresAt.getTime() - clock.getTime()) / 1000)
     : SESSION_MAX_AGE_SECONDS;
   return {
     httpOnly: true,
     sameSite: "lax" as const,
     path: "/",
-    secure: isProd,
+    secure: isProductionEnv(),
     maxAge: Math.max(0, maxAge),
   };
 }
@@ -41,8 +47,9 @@ export function setSessionCookie(
   res: NextResponse,
   sessionId: string,
   expiresAt: Date,
+  now?: Date,
 ): void {
-  res.cookies.set(SESSION_COOKIE_NAME, sessionId, cookieOptions(expiresAt));
+  res.cookies.set(SESSION_COOKIE_NAME, sessionId, cookieOptions(expiresAt, now));
 }
 
 /**
@@ -53,8 +60,9 @@ export function refreshSessionCookie(
   res: NextResponse,
   sessionId: string,
   expiresAt: Date,
+  now?: Date,
 ): void {
-  res.cookies.set(SESSION_COOKIE_NAME, sessionId, cookieOptions(expiresAt));
+  res.cookies.set(SESSION_COOKIE_NAME, sessionId, cookieOptions(expiresAt, now));
 }
 
 /**

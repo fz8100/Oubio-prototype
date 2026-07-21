@@ -18,7 +18,8 @@ export class DynamoItemNotFoundError extends Error {
 
 export function isConditionalCheckFailed(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
-  const e = error as { name?: string; __type?: string };
+  const e = error as { name?: string; __type?: string; isConflict?: boolean };
+  if (e.isConflict === true) return true;
   return (
     e.name === "ConditionalCheckFailedException" ||
     e.__type === "ConditionalCheckFailedException"

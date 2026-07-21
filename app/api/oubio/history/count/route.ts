@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { getDataSource } from "@/lib/data-source";
+import { withSession } from "@/lib/session/with-session";
 import { ok, toHttpError } from "@/lib/errors";
 import { countActionLogs } from "@/lib/queries/history";
 
-export async function GET() {
+export const GET = withSession(async () => {
   try {
     const ds = getDataSource();
     const count = await countActionLogs(ds);
@@ -12,4 +13,4 @@ export async function GET() {
     const err = toHttpError(error);
     return NextResponse.json(err.body, { status: err.status });
   }
-}
+});

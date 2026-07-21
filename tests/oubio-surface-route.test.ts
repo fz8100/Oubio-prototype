@@ -1,12 +1,12 @@
-import { dynamoDataSource } from "@/lib/data-source";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { NextRequest } from "next/server";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { GET as getSurface } from "@/app/api/oubio/actions/[actionLogId]/surface/route";
 import { apiResponseSchema } from "@/lib/errors";
-import { seedDatabase } from "@/lib/services/seed-service";
 import { updateInvoiceWithLog } from "@/lib/services/invoice-update";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
+import { setupTestSession } from "./test-session";
+import type { RouteTestContext } from "./test-session";
+import { getActiveDataSource } from "./test-data";
 
 const envelopeSchema = apiResponseSchema(
   z
@@ -17,24 +17,24 @@ const envelopeSchema = apiResponseSchema(
     .strict(),
 );
 
-beforeEach(async () => {
-  await seedDatabase();
-});
+let test: RouteTestContext;
 
+beforeEach(async () => {
+  test = await setupTestSession();
+});
+afterEach(() => test.evict());
 afterAll(async () => {});
 
 async function fetchSurface(id: string): Promise<Response> {
   return getSurface(
-    new NextRequest(
-      `http://localhost/api/oubio/actions/${encodeURIComponent(id)}/surface`,
-    ),
+    test.request(`http://localhost/api/oubio/actions/${encodeURIComponent(id)}/surface`),
     { params: Promise.resolve({ actionLogId: id }) } as never,
   );
 }
 
 describe("GET /api/oubio/actions/[actionLogId]/surface", () => {
   it("rebuilds a change_receipt for an UPDATE log deterministically", async () => {
-    const result = await updateInvoiceWithLog(dynamoDataSource, {
+    const result = await updateInvoiceWithLog(getActiveDataSource(), {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
@@ -61,14 +61,14 @@ describe("GET /api/oubio/actions/[actionLogId]/surface", () => {
 
   it("rejects a whitespace-only action id with a validation error", async () => {
     const response = await getSurface(
-      new NextRequest("http://localhost/api/oubio/actions/%20%20%20/surface"),
+      test.request("http://localhost/api/oubio/actions/%20%20%20/surface"),
       { params: Promise.resolve({ actionLogId: "   " }) } as never,
     );
     expect(response.status).toBe(400);
   });
 
   it("does not return raw snapshot JSON in the response", async () => {
-    const result = await updateInvoiceWithLog(dynamoDataSource, {
+    const result = await updateInvoiceWithLog(getActiveDataSource(), {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },

@@ -24,5 +24,9 @@
   "taskDelete": "Delete an invoice",
   "taskDeleteDesc": "Confirmation required",
   "resetDemo": "Reset demo",
-  "endDemo": "End demo"
+  "endDemo": "End demo",
+  "resetDemoConfirm": "Reset the in-memory demo data for this session?",
+  "resetDemoSuccess": "Demo data has been reset for this session.",
+  "resetDemoFailed": "Could not reset the demo session. Please try again.",
+  "endDemoFailed": "Could not end the demo session. Please try again."
 }

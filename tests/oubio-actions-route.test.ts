@@ -1,11 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { POST as runInvoiceAction } from "@/app/api/oubio/actions/invoice/route";
 import { apiResponseSchema } from "@/lib/errors";
-import { seedDatabase } from "@/lib/services/seed-service";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
 import { testData } from "@/tests/test-data";
+import { setupTestSession, type RouteTestContext } from "./test-session";
 
 const envelopeSchema = apiResponseSchema(
   z
@@ -19,16 +18,20 @@ const envelopeSchema = apiResponseSchema(
     .strict(),
 );
 
+let test: RouteTestContext;
+
 beforeEach(async () => {
-  await seedDatabase();
+  test = await setupTestSession();
 });
+afterEach(() => test.evict());
 
 async function submit(body: unknown): Promise<Response> {
   return runInvoiceAction(
-    new NextRequest("http://localhost/api/oubio/actions/invoice", {
+    test.request("http://localhost/api/oubio/actions/invoice", {
       method: "POST",
       body: JSON.stringify(body),
     }),
+    { params: Promise.resolve({}) },
   );
 }
 
@@ -127,10 +130,11 @@ describe("POST /api/oubio/actions/invoice", () => {
 
   it("rejects malformed JSON", async () => {
     const response = await runInvoiceAction(
-      new NextRequest("http://localhost/api/oubio/actions/invoice", {
+      test.request("http://localhost/api/oubio/actions/invoice", {
         method: "POST",
         body: "{not json",
       }),
+      { params: Promise.resolve({}) },
     );
     expect(response.status).toBe(400);
   });
@@ -146,7 +150,6 @@ describe("POST /api/oubio/actions/invoice", () => {
   });
 
   it("returns 409 on conditional update conflict", async () => {
-    // Pre-update the row to force a stale read by the service.
     const before = await testData.invoices.findByNumber("INV-2026-1047");
     expect(before).not.toBeNull();
     if (!before) throw new Error("Missing invoice");
@@ -157,10 +160,6 @@ describe("POST /api/oubio/actions/invoice", () => {
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
     });
-    // The service reads current version (incremented from 1 to 2 by the
-    // pre-update), so the conditional update either succeeds (200) or
-    // returns 409 if a concurrent write happened between read and write.
-    // The next test reseeds the table, so no restore is required here.
     expect([200, 409]).toContain(response.status);
   });
 });

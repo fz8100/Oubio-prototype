@@ -1,32 +1,34 @@
-import { NextRequest } from "next/server";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { POST as planOubio } from "@/app/api/oubio/plan/route";
 import { POST as runOubio } from "@/app/api/oubio/run/route";
 import { POST as confirmOubio } from "@/app/api/oubio/confirm/[pendingActionId]/route";
 import { POST as cancelOubio } from "@/app/api/oubio/cancel/[pendingActionId]/route";
 import { canvasDocumentSchema, type CanvasDocument } from "@/lib/canvas/schema";
 import { apiResponseSchema } from "@/lib/errors";
-import { seedDatabase } from "@/lib/services/seed-service";
 import { testData } from "./test-data";
+import { setupTestSession, type RouteTestContext } from "./test-session";
 
-beforeEach(async () => seedDatabase());
-afterAll(async () => {
-  // The DynamoDB document client uses internal connection pooling; no
-  // explicit close hook is required between test runs.
+let test: RouteTestContext;
+
+beforeEach(async () => {
+  test = await setupTestSession();
 });
+afterEach(() => test.evict());
+afterAll(async () => {});
 
 async function run(request: unknown) {
   return runOubio(
-    new NextRequest("http://localhost/api/oubio/run", {
+    test.request("http://localhost/api/oubio/run", {
       method: "POST",
       body: JSON.stringify(request),
     }),
+    { params: Promise.resolve({}) },
   );
 }
 
 async function confirm(pendingActionId: string) {
   return confirmOubio(
-    new NextRequest(
+    test.request(
       `http://localhost/api/oubio/confirm/${encodeURIComponent(pendingActionId)}`,
       {
         method: "POST",
@@ -42,11 +44,9 @@ async function confirm(pendingActionId: string) {
 
 async function cancel(pendingActionId: string) {
   return cancelOubio(
-    new NextRequest(
+    test.request(
       `http://localhost/api/oubio/cancel/${encodeURIComponent(pendingActionId)}`,
-      {
-        method: "POST",
-      },
+      { method: "POST" },
     ),
     { params: Promise.resolve({ pendingActionId }) },
   );
@@ -70,10 +70,11 @@ function findBlock<T extends { type: string }>(
 describe("Scenario G – Delete with HITL confirmation", () => {
   it("plans DELETE_INVOICE for delete command", async () => {
     const response = await planOubio(
-      new NextRequest("http://localhost/api/oubio/plan", {
+      test.request("http://localhost/api/oubio/plan", {
         method: "POST",
         body: JSON.stringify({ request: "Delete invoice INV-2026-1052." }),
       }),
+      { params: Promise.resolve({}) },
     );
     const json: unknown = await response.json();
     expect(json).toMatchObject({
@@ -88,9 +89,7 @@ describe("Scenario G – Delete with HITL confirmation", () => {
   });
 
   it("creates PendingAction and renders delete_confirmation on run", async () => {
-    const response = await run({
-      request: "Delete invoice INV-2026-1052.",
-    });
+    const response = await run({ request: "Delete invoice INV-2026-1052." });
     const doc = await extractDocument(response);
     expect(doc.status).toBe("AWAITING_CONFIRMATION");
 
@@ -105,7 +104,6 @@ describe("Scenario G – Delete with HITL confirmation", () => {
     expect(confirmBlock!.entityLabel).toBe("INV-2026-1052");
     expect(confirmBlock!.pendingActionId).toBeTruthy();
 
-    // Check summary fields match Scenario G expectations
     const summaryValues = confirmBlock!.summaryFields.map((f) => f.value);
     expect(summaryValues).toContain("INV-2026-1052");
     expect(summaryValues).toContain("Summit Freight");
@@ -113,20 +111,15 @@ describe("Scenario G – Delete with HITL confirmation", () => {
     expect(summaryValues).toContain("Pending");
     expect(summaryValues).toContain("Aug 4, 2026");
 
-    // Verify PendingAction was created
     const pending = await testData.pendingActions.getById(confirmBlock!.pendingActionId);
     expect(pending).not.toBeNull();
 
-    // No ActionLog should be created yet
     const actionLogCount = await testData.actionLogs.countAll();
     expect(actionLogCount).toBe(0);
   });
 
   it("confirm executes delete and returns receipt", async () => {
-    // Step 1: Run delete command to create PendingAction
-    const runResponse = await run({
-      request: "Delete invoice INV-2026-1052.",
-    });
+    const runResponse = await run({ request: "Delete invoice INV-2026-1052." });
     const runDoc = await extractDocument(runResponse);
     const confirmBlock = findBlock<{
       type: "delete_confirmation";
@@ -137,7 +130,6 @@ describe("Scenario G – Delete with HITL confirmation", () => {
     const invoiceBeforeDelete = await testData.invoices.findByNumber("INV-2026-1052");
     expect(invoiceBeforeDelete).not.toBeNull();
 
-    // Step 2: Confirm the deletion
     const confirmResponse = await confirm(confirmBlock!.pendingActionId);
     const receiptDoc = await extractDocument(confirmResponse);
     expect(receiptDoc.status).toBe("SUCCESS");
@@ -148,11 +140,9 @@ describe("Scenario G – Delete with HITL confirmation", () => {
     );
     expect(receiptBlock).toBeDefined();
 
-    // Invoice should be gone
     const invoiceAfterDelete = await testData.invoices.findByNumber("INV-2026-1052");
     expect(invoiceAfterDelete).toBeNull();
 
-    // ActionLog should be created
     const allActionLogs = await testData.actionLogs.list();
     const deleteLogs = allActionLogs.filter((log) => log.actionType === "DELETE_INVOICE");
     expect(deleteLogs).toHaveLength(1);
@@ -160,17 +150,13 @@ describe("Scenario G – Delete with HITL confirmation", () => {
     expect(deleteLogs[0]!.undoAvailable).toBe(true);
     expect(deleteLogs[0]!.beforeState).toBeTruthy();
 
-    // PendingAction should be EXECUTED
     const pending = await testData.pendingActions.getById(confirmBlock!.pendingActionId);
     expect(pending).not.toBeNull();
     expect(pending!.status).toBe("EXECUTED");
   });
 
   it("cancel marks pending as CANCELLED without mutation or ActionLog", async () => {
-    // Step 1: Run delete command
-    const runResponse = await run({
-      request: "Delete invoice INV-2026-1052.",
-    });
+    const runResponse = await run({ request: "Delete invoice INV-2026-1052." });
     const runDoc = await extractDocument(runResponse);
     const confirmBlock = findBlock<{
       type: "delete_confirmation";
@@ -181,29 +167,22 @@ describe("Scenario G – Delete with HITL confirmation", () => {
     const invoiceBeforeCancel = await testData.invoices.findByNumber("INV-2026-1052");
     expect(invoiceBeforeCancel).not.toBeNull();
 
-    // Step 2: Cancel
     await cancel(confirmBlock!.pendingActionId);
 
-    // Invoice still exists
     const invoiceAfterCancel = await testData.invoices.findByNumber("INV-2026-1052");
     expect(invoiceAfterCancel).not.toBeNull();
     expect(invoiceAfterCancel!.id).toBe(invoiceBeforeCancel!.id);
 
-    // No ActionLog created
     const actionLogCount = await testData.actionLogs.countAll();
     expect(actionLogCount).toBe(0);
 
-    // PendingAction is CANCELLED
     const pending = await testData.pendingActions.getById(confirmBlock!.pendingActionId);
     expect(pending).not.toBeNull();
     expect(pending!.status).toBe("CANCELLED");
   });
 
   it("rejects replay / already-used pending action", async () => {
-    // Setup: run + confirm
-    const runResponse = await run({
-      request: "Delete invoice INV-2026-1052.",
-    });
+    const runResponse = await run({ request: "Delete invoice INV-2026-1052." });
     const runDoc = await extractDocument(runResponse);
     const confirmBlock = findBlock<{
       type: "delete_confirmation";
@@ -212,21 +191,17 @@ describe("Scenario G – Delete with HITL confirmation", () => {
 
     await confirm(confirmBlock!.pendingActionId);
 
-    // Replay: try to confirm again — now returns Canvas error surface
     const replayResponse = await confirm(confirmBlock!.pendingActionId);
     expect(replayResponse.status).toBe(200);
     const replayDoc = await extractDocument(replayResponse);
     expect(replayDoc.status).toBe("ERROR");
 
-    // Only one invoice should be deleted
     const allInvoices = await testData.invoices.listAll();
-    expect(allInvoices).toHaveLength(13); // seed has 14, one deleted
+    expect(allInvoices).toHaveLength(13);
   });
 
   it("rejects confirmation with acknowledged: false", async () => {
-    const runResponse = await run({
-      request: "Delete invoice INV-2026-1052.",
-    });
+    const runResponse = await run({ request: "Delete invoice INV-2026-1052." });
     const runDoc = await extractDocument(runResponse);
     const confirmBlock = findBlock<{
       type: "delete_confirmation";
@@ -236,16 +211,12 @@ describe("Scenario G – Delete with HITL confirmation", () => {
 
     const pid = confirmBlock!.pendingActionId;
     const response = await confirmOubio(
-      new NextRequest(`http://localhost/api/oubio/confirm/${encodeURIComponent(pid)}`, {
+      test.request(`http://localhost/api/oubio/confirm/${encodeURIComponent(pid)}`, {
         method: "POST",
-        body: JSON.stringify({
-          pendingActionId: pid,
-          acknowledged: false,
-        }),
+        body: JSON.stringify({ pendingActionId: pid, acknowledged: false }),
       }),
       { params: Promise.resolve({ pendingActionId: pid }) },
     );
-    // Now returns Canvas error surface with 200
     expect(response.status).toBe(200);
     const doc = await extractDocument(response);
     expect(doc.status).toBe("ERROR");
@@ -255,9 +226,7 @@ describe("Scenario G – Delete with HITL confirmation", () => {
   });
 
   it("rejects confirmation with missing acknowledged field", async () => {
-    const runResponse = await run({
-      request: "Delete invoice INV-2026-1052.",
-    });
+    const runResponse = await run({ request: "Delete invoice INV-2026-1052." });
     const runDoc = await extractDocument(runResponse);
     const confirmBlock = findBlock<{
       type: "delete_confirmation";
@@ -267,15 +236,12 @@ describe("Scenario G – Delete with HITL confirmation", () => {
 
     const pid = confirmBlock!.pendingActionId;
     const response = await confirmOubio(
-      new NextRequest(`http://localhost/api/oubio/confirm/${encodeURIComponent(pid)}`, {
+      test.request(`http://localhost/api/oubio/confirm/${encodeURIComponent(pid)}`, {
         method: "POST",
-        body: JSON.stringify({
-          pendingActionId: pid,
-        }),
+        body: JSON.stringify({ pendingActionId: pid }),
       }),
       { params: Promise.resolve({ pendingActionId: pid }) },
     );
-    // Now returns Canvas error surface with 200
     expect(response.status).toBe(200);
     const doc = await extractDocument(response);
     expect(doc.status).toBe("ERROR");
@@ -283,16 +249,12 @@ describe("Scenario G – Delete with HITL confirmation", () => {
 
   it("rejects confirmation with mismatched body/path pendingActionId", async () => {
     const response = await confirmOubio(
-      new NextRequest("http://localhost/api/oubio/confirm/path-id", {
+      test.request("http://localhost/api/oubio/confirm/path-id", {
         method: "POST",
-        body: JSON.stringify({
-          pendingActionId: "different-id",
-          acknowledged: true,
-        }),
+        body: JSON.stringify({ pendingActionId: "different-id", acknowledged: true }),
       }),
       { params: Promise.resolve({ pendingActionId: "path-id" }) },
     );
-    // Now returns Canvas error surface with 200
     expect(response.status).toBe(200);
     const doc = await extractDocument(response);
     expect(doc.status).toBe("ERROR");
@@ -300,25 +262,19 @@ describe("Scenario G – Delete with HITL confirmation", () => {
 
   it("returning error for non-existent pending action", async () => {
     const response = await confirmOubio(
-      new NextRequest("http://localhost/api/oubio/confirm/nonexistent-id", {
+      test.request("http://localhost/api/oubio/confirm/nonexistent-id", {
         method: "POST",
-        body: JSON.stringify({
-          pendingActionId: "nonexistent-id",
-          acknowledged: true,
-        }),
+        body: JSON.stringify({ pendingActionId: "nonexistent-id", acknowledged: true }),
       }),
       { params: Promise.resolve({ pendingActionId: "nonexistent-id" }) },
     );
-    // Now returns Canvas error surface with 200
     expect(response.status).toBe(200);
     const doc = await extractDocument(response);
     expect(doc.status).toBe("ERROR");
   });
 
   it("renders error for non-existent invoice", async () => {
-    const response = await run({
-      request: "Delete invoice INV-2026-9999.",
-    });
+    const response = await run({ request: "Delete invoice INV-2026-9999." });
     const doc = await extractDocument(response);
     expect(doc.status).toBe("ERROR");
   });

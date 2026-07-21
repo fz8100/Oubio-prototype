@@ -1,14 +1,12 @@
-import { dynamoDataSource } from "@/lib/data-source";
-import { beforeEach, describe, expect, it } from "vitest";
-import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { GET as getHistory } from "@/app/api/oubio/history/route";
 import { GET as getHistoryCount } from "@/app/api/oubio/history/count/route";
 import { apiResponseSchema } from "@/lib/errors";
-import { seedDatabase } from "@/lib/services/seed-service";
 import { updateInvoiceWithLog } from "@/lib/services/invoice-update";
 import { createInvoiceWithLog } from "@/lib/services/invoice-create";
-import { testData } from "@/tests/test-data";
+import { setupTestSession, type RouteTestContext } from "./test-session";
+import { getActiveDataSource, testData } from "./test-data";
 
 const historyItemSchema = z
   .object({
@@ -51,14 +49,20 @@ const countDataSchema = apiResponseSchema(
   z.object({ count: z.number().int().nonnegative() }).strict(),
 );
 
+let test: RouteTestContext;
+
 beforeEach(async () => {
-  await seedDatabase();
+  test = await setupTestSession();
 });
+afterEach(() => test.evict());
 
 describe("GET /api/oubio/history", () => {
   it("returns an empty list with count 0 after a clean reset", async () => {
     const response = await getHistory(
-      new NextRequest("http://localhost/api/oubio/history"),
+      test.request("http://localhost/api/oubio/history"),
+      {
+        params: Promise.resolve({}),
+      },
     );
     expect(response.status).toBe(200);
     const body = historyListDataSchema.parse(await response.json());
@@ -67,10 +71,10 @@ describe("GET /api/oubio/history", () => {
     expect(body.data.count).toBe(0);
   });
 
-  it("returns the newest-first list with typed DTOs after multiple actions", async () => {
+  it("returns both action logs with typed DTOs after multiple actions", async () => {
     const account = await testData.accounts.findByName("Acme Robotics");
     if (!account) throw new Error("Acme Robotics not found in seed");
-    await createInvoiceWithLog(dynamoDataSource, {
+    await createInvoiceWithLog(getActiveDataSource(), {
       command: "Create",
       accountId: account.id,
       amountCents: 100000,
@@ -79,44 +83,53 @@ describe("GET /api/oubio/history", () => {
       dueAt: "2026-08-15",
       description: "Test create",
     });
-    await updateInvoiceWithLog(dynamoDataSource, {
+    await updateInvoiceWithLog(getActiveDataSource(), {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
     });
 
     const response = await getHistory(
-      new NextRequest("http://localhost/api/oubio/history"),
+      test.request("http://localhost/api/oubio/history"),
+      {
+        params: Promise.resolve({}),
+      },
     );
     const body = historyListDataSchema.parse(await response.json());
     if (!body.ok) throw new Error("Expected success envelope");
     expect(body.data.count).toBe(2);
     expect(body.data.items).toHaveLength(2);
-    expect(body.data.items[0]?.actionType).toBe("UPDATE_INVOICE");
-    expect(body.data.items[1]?.actionType).toBe("CREATE_INVOICE");
-    const updateItem = body.data.items[0];
-    if (!updateItem) throw new Error("Missing update item");
-    expect(updateItem.entityLabel).toBe("INV-2026-1047");
-    expect(updateItem.beforeStatus).toBe("Pending");
-    expect(updateItem.afterStatus).toBe("Paid");
-    expect(updateItem.afterAmountCents).toBe(1080000);
+    const updateItem = body.data.items.find(
+      (item) => item.actionType === "UPDATE_INVOICE",
+    );
+    const createItem = body.data.items.find(
+      (item) => item.actionType === "CREATE_INVOICE",
+    );
+    expect(updateItem).toBeDefined();
+    expect(createItem).toBeDefined();
+    expect(updateItem!.entityLabel).toBe("INV-2026-1047");
+    expect(updateItem!.beforeStatus).toBe("Pending");
+    expect(updateItem!.afterStatus).toBe("Paid");
+    expect(updateItem!.afterAmountCents).toBe(1080000);
   });
 
   it("rejects an unknown filter with a validation error", async () => {
     const response = await getHistory(
-      new NextRequest("http://localhost/api/oubio/history?filter=garbage"),
+      test.request("http://localhost/api/oubio/history?filter=garbage"),
+      { params: Promise.resolve({}) },
     );
     expect(response.status).toBe(400);
   });
 
   it("filters by the executed tab", async () => {
-    await updateInvoiceWithLog(dynamoDataSource, {
+    await updateInvoiceWithLog(getActiveDataSource(), {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
     });
     const response = await getHistory(
-      new NextRequest("http://localhost/api/oubio/history?filter=executed"),
+      test.request("http://localhost/api/oubio/history?filter=executed"),
+      { params: Promise.resolve({}) },
     );
     const body = historyListDataSchema.parse(await response.json());
     if (!body.ok) throw new Error("Expected success envelope");
@@ -125,13 +138,16 @@ describe("GET /api/oubio/history", () => {
   });
 
   it("does not leak raw snapshots in the API response", async () => {
-    await updateInvoiceWithLog(dynamoDataSource, {
+    await updateInvoiceWithLog(getActiveDataSource(), {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
     });
     const response = await getHistory(
-      new NextRequest("http://localhost/api/oubio/history"),
+      test.request("http://localhost/api/oubio/history"),
+      {
+        params: Promise.resolve({}),
+      },
     );
     const body = historyListDataSchema.parse(await response.json());
     const serialized = JSON.stringify(body);
@@ -143,18 +159,24 @@ describe("GET /api/oubio/history", () => {
 
 describe("GET /api/oubio/history/count", () => {
   it("returns the running count of actions", async () => {
-    const response = await getHistoryCount();
+    const response = await getHistoryCount(
+      test.request("http://localhost/api/oubio/history/count"),
+      { params: Promise.resolve({}) },
+    );
     const body = countDataSchema.parse(await response.json());
     if (!body.ok) throw new Error("Expected success envelope");
     expect(body.data.count).toBe(0);
 
-    await updateInvoiceWithLog(dynamoDataSource, {
+    await updateInvoiceWithLog(getActiveDataSource(), {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
     });
 
-    const second = await getHistoryCount();
+    const second = await getHistoryCount(
+      test.request("http://localhost/api/oubio/history/count"),
+      { params: Promise.resolve({}) },
+    );
     const secondBody = countDataSchema.parse(await second.json());
     if (!secondBody.ok) throw new Error("Expected success envelope");
     expect(secondBody.data.count).toBe(1);

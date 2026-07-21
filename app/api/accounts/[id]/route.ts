@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withSession } from "@/lib/session/with-session";
 import { getDataSource } from "@/lib/data-source";
 import { getAccountById } from "@/lib/queries/accounts";
 import { ok, toHttpError, notFound, validationError } from "@/lib/errors";
@@ -24,73 +25,71 @@ const updateSchema = z
   })
   .strict();
 
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    const ds = getDataSource();
-    const id = parseRouteId((await params).id);
-    const account = await getAccountById(ds, id);
-    if (!account) {
-      const err = toHttpError(notFound("Account"));
-      return NextResponse.json(err.body, { status: err.status });
-    }
-    return NextResponse.json(ok(account));
-  } catch (error) {
-    const err = toHttpError(error);
-    return NextResponse.json(err.body, { status: err.status });
-  }
-}
-
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    const id = parseRouteId((await params).id);
-    const body = await request.json();
-    const parsed = updateSchema.safeParse(body);
-
-    if (!parsed.success) {
-      const err = toHttpError(validationError("Invalid account update parameters"));
-      return NextResponse.json(err.body, { status: err.status });
-    }
-
-    const ds = getDataSource();
-    const { expectedVersion, ...data } = parsed.data;
-
+export const GET = withSession(
+  async (_request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
     try {
-      await ds.accounts.updateById(id, expectedVersion, data);
-    } catch (error) {
-      if (isAccountConflict(error)) {
-        return NextResponse.json(
-          {
-            ok: false as const,
-            error: {
-              code: "CONFLICT",
-              message:
-                "This record was changed by another action. Please refresh and try again.",
-              recovery: "Refresh the page and re-apply your changes.",
-            },
-          },
-          { status: 409 },
-        );
+      const ds = getDataSource();
+      const id = parseRouteId((await params).id);
+      const account = await getAccountById(ds, id);
+      if (!account) {
+        const err = toHttpError(notFound("Account"));
+        return NextResponse.json(err.body, { status: err.status });
       }
-      throw error;
-    }
-
-    const updated = await getAccountById(ds, id);
-    if (!updated) {
-      const err = toHttpError(notFound("Account"));
+      return NextResponse.json(ok(account));
+    } catch (error) {
+      const err = toHttpError(error);
       return NextResponse.json(err.body, { status: err.status });
     }
-    return NextResponse.json(ok(updated));
-  } catch (error) {
-    const err = toHttpError(error);
-    return NextResponse.json(err.body, { status: err.status });
-  }
-}
+  },
+);
+
+export const PATCH = withSession(
+  async (request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
+    try {
+      const id = parseRouteId((await params).id);
+      const body = await request.json();
+      const parsed = updateSchema.safeParse(body);
+
+      if (!parsed.success) {
+        const err = toHttpError(validationError("Invalid account update parameters"));
+        return NextResponse.json(err.body, { status: err.status });
+      }
+
+      const ds = getDataSource();
+      const { expectedVersion, ...data } = parsed.data;
+
+      try {
+        await ds.accounts.updateById(id, expectedVersion, data);
+      } catch (error) {
+        if (isAccountConflict(error)) {
+          return NextResponse.json(
+            {
+              ok: false as const,
+              error: {
+                code: "CONFLICT",
+                message:
+                  "This record was changed by another action. Please refresh and try again.",
+                recovery: "Refresh the page and re-apply your changes.",
+              },
+            },
+            { status: 409 },
+          );
+        }
+        throw error;
+      }
+
+      const updated = await getAccountById(ds, id);
+      if (!updated) {
+        const err = toHttpError(notFound("Account"));
+        return NextResponse.json(err.body, { status: err.status });
+      }
+      return NextResponse.json(ok(updated));
+    } catch (error) {
+      const err = toHttpError(error);
+      return NextResponse.json(err.body, { status: err.status });
+    }
+  },
+);
 
 function isAccountConflict(error: unknown): boolean {
   if (error instanceof ConditionalCheckFailedException) return true;

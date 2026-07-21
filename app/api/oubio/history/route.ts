@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDataSource } from "@/lib/data-source";
+import { withSession } from "@/lib/session/with-session";
 import { AppError, ok, toHttpError } from "@/lib/errors";
 import { countActionLogs, listActionLogs } from "@/lib/queries/history";
 import { historyFilterEnum, toHistoryItemDto } from "./schema";
 
-export async function GET(request: NextRequest) {
+export const GET = withSession(async (request: NextRequest) => {
   try {
     const { searchParams } = new URL(request.url);
     const rawFilter = searchParams.get("filter") ?? "all";
@@ -27,4 +28,4 @@ export async function GET(request: NextRequest) {
     const err = toHttpError(error);
     return NextResponse.json(err.body, { status: err.status });
   }
-}
+});

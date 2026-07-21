@@ -1,3 +1,5 @@
+import { getAppNow } from "@/lib/dates";
+import { isTestEnv } from "@/lib/env";
 import { buildSessionState } from "@/lib/session/seed";
 import {
   isSessionExpired,
@@ -66,7 +68,7 @@ export class SessionStore {
     const old = this.store.get(sessionId);
     if (!old) return undefined;
 
-    const now = new Date();
+    const now = getAppNow();
     const fresh = buildSessionState(now);
 
     // Preserve the original session id and creation time
@@ -115,10 +117,10 @@ export class SessionStore {
     if (g[GLOBAL_TIMER_KEY] !== undefined) return;
 
     // Only install in non-test environments
-    if (process.env.NODE_ENV === "test") return;
+    if (isTestEnv()) return;
 
     const timerId = setInterval(() => {
-      this.evictIdle(new Date());
+      this.evictIdle(getAppNow());
     }, 60_000);
 
     g[GLOBAL_TIMER_KEY] = timerId;

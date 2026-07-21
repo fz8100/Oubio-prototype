@@ -2,12 +2,16 @@ import { newId } from "@/lib/dynamo/ids";
 import { getAppNow, utcMidnightFromCanonicalDate } from "@/lib/dates";
 import { ACCOUNTS, INVOICES } from "@/lib/dynamo/seed-data";
 import type { InvoiceSeed } from "@/lib/dynamo/seed-data";
-import { BaseCrudRepository } from "@/lib/dynamo/base-crud.repository";
+import {
+  accounts as accountsRepo,
+  invoices as invoicesRepo,
+  actionLogs as actionLogsRepo,
+  pendingActions as pendingActionsRepo,
+  dataAccess,
+} from "@/lib/dynamo";
 import { AccountRepository } from "@/lib/dynamo/repositories/accounts";
 import { InvoiceRepository } from "@/lib/dynamo/repositories/invoices";
 import { runTransaction, type TransactOperation } from "@/lib/dynamo/transactions";
-
-const dataAccess = new BaseCrudRepository();
 import type { AccountItem, InvoiceItem } from "@/lib/dynamo/entities";
 
 export interface SeedResult {
@@ -117,5 +121,10 @@ export async function seedDatabase(
   const invoiceCount = invoiceItems.length;
   return { accountCount, invoiceCount };
 }
+
+void accountsRepo;
+void invoicesRepo;
+void actionLogsRepo;
+void pendingActionsRepo;
 
 export type { InvoiceSeed };
