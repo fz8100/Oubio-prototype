@@ -36,11 +36,12 @@ export function middleware(request: NextRequest): NextResponse {
 
   const cookieValue = readSessionCookie(request);
   const parsed = parseSessionCookie(cookieValue);
+  const allCookies = request.cookies.getAll();
 
   // Debug header so we can inspect the middleware state from the client.
   const debug = cookieValue
-    ? `len=${cookieValue.length} parsed=${parsed ? "yes" : "no"}`
-    : "no-cookie";
+    ? `len=${cookieValue.length} parsed=${parsed ? "yes" : "no"} all=${allCookies.length}`
+    : `no-cookie all=${allCookies.length} names=${allCookies.map((c) => c.name).join(",")}`;
 
   // No cookie / malformed / expired → block
   if (!parsed) {
