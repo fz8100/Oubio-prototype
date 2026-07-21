@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
+import { getDataSource } from "@/lib/data-source";
 import { getDashboardData } from "@/lib/queries/dashboard";
 import { ok, toHttpError } from "@/lib/errors";
 
 export async function GET() {
   try {
-    const data = await getDashboardData();
+    const ds = getDataSource();
+    const data = await getDashboardData(ds);
     return NextResponse.json(ok(data));
   } catch (error) {
     const err = toHttpError(error);

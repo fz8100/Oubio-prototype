@@ -3,7 +3,7 @@
  * so they can read and mutate the shared DynamoDB demo table without
  * importing the Prisma client.
  */
-import { accounts, invoices, actionLogs, pendingActions } from "@/lib/dynamo";
+import { dynamoDataSource } from "@/lib/data-source";
 import type {
   AccountItem,
   InvoiceItem,
@@ -12,10 +12,10 @@ import type {
 } from "@/lib/dynamo/entities";
 
 export const testData = {
-  accounts,
-  invoices,
-  actionLogs,
-  pendingActions,
+  accounts: dynamoDataSource.accounts,
+  invoices: dynamoDataSource.invoices,
+  actionLogs: dynamoDataSource.actionLogs,
+  pendingActions: dynamoDataSource.pendingActions,
 };
 
 export type { AccountItem, InvoiceItem, ActionLogItem, PendingActionItem };

@@ -9,6 +9,9 @@ import { Button } from "@/components/ui/Button";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { Typography } from "@/components/ui/Typography";
 import { t } from "@/locales";
+import { isSessionIsolated } from "@/lib/is-session-isolated";
+import { ResetDemoButton } from "@/components/shell/ResetDemoButton";
+import { EndDemoButton } from "@/components/shell/EndDemoButton";
 
 interface TopBarProps {
   variant: "crm" | "workspace";
@@ -21,6 +24,8 @@ export function TopBar(props: TopBarProps) {
 }
 
 function WorkspaceTopBar({ title, subtitle }: TopBarProps) {
+  const showSessionButtons = isSessionIsolated();
+
   return (
     <header className="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2 sm:px-6">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:gap-4">
@@ -39,6 +44,12 @@ function WorkspaceTopBar({ title, subtitle }: TopBarProps) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
+        {showSessionButtons && (
+          <>
+            <ResetDemoButton />
+            <EndDemoButton />
+          </>
+        )}
         <Link
           href="/crm"
           className="focus-visible:ring-accent/50 flex min-h-11 items-center gap-1.5 rounded-md border border-border px-3 text-[12px] font-medium text-text-secondary transition-colors hover:bg-surface-subtle hover:text-text-primary focus-visible:outline-none focus-visible:ring-2"

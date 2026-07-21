@@ -8,5 +8,6 @@
   "placeholderAccounts": "Accounts table with filters will render here",
   "placeholderInvoices": "Invoices table with filters will render here",
   "placeholderCanvas": "Oubio Canvas will render here",
-  "sprintLabel": "Sprint {{number}}"
+  "sprintLabel": "Sprint {{number}}",
+  "sessionIsolated": "Your session is isolated"
 }

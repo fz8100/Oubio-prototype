@@ -5,7 +5,7 @@ import {
 import { newId } from "@/lib/dynamo/ids";
 import { getAppNow, utcMidnightFromDateOnly } from "@/lib/dates";
 import { runTransaction, TransactionConflictError } from "@/lib/dynamo/transactions";
-import { accounts, invoices as invoicesRepo } from "@/lib/dynamo";
+import type { DataSource } from "@/lib/data-source";
 import { InvoiceRepository } from "@/lib/dynamo/repositories/invoices";
 import { ActionLogRepository } from "@/lib/dynamo/repositories/action-logs";
 import type { InvoiceStatus } from "@/lib/dynamo/entities";
@@ -40,7 +40,7 @@ export interface CreateInvoiceResult {
   actionLogId: string;
 }
 
-export type InvoiceNumberAllocator = () => Promise<string>;
+export type InvoiceNumberAllocator = (ds: DataSource) => Promise<string>;
 
 export class InvoiceNumberCollisionError extends Error {
   constructor() {
@@ -63,22 +63,24 @@ export interface CreateInvoiceOptions {
 }
 
 export async function createInvoiceWithLog(
+  ds: DataSource,
   input: CreateInvoiceInput,
   options: CreateInvoiceOptions = {},
 ): Promise<CreateInvoiceResult> {
   const allocate = options.allocateNumber ?? getNextInvoiceNumber;
-  return createWithNumberRetry(input, allocate);
+  return createWithNumberRetry(ds, input, allocate);
 }
 
 async function createWithNumberRetry(
+  ds: DataSource,
   input: CreateInvoiceInput,
   allocate: InvoiceNumberAllocator,
 ): Promise<CreateInvoiceResult> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= MAX_NUMBER_RETRIES; attempt += 1) {
-    const invoiceNumber = await allocate();
+    const invoiceNumber = await allocate(ds);
     try {
-      return await runCreateTransaction(input, invoiceNumber);
+      return await runCreateTransaction(ds, input, invoiceNumber);
     } catch (error) {
       const isCollision = isInvoiceNumberCollision(error);
       if (!isCollision) {
@@ -107,6 +109,7 @@ function isInvoiceNumberCollision(error: unknown): boolean {
 }
 
 async function runCreateTransaction(
+  ds: DataSource,
   input: CreateInvoiceInput,
   invoiceNumber: string,
 ): Promise<CreateInvoiceResult> {
@@ -117,12 +120,12 @@ async function runCreateTransaction(
     throw new Error("Due date must be on or after the issue date");
   }
 
-  const account = await accounts.getById(input.accountId);
+  const account = await ds.accounts.getById(input.accountId);
   if (!account) {
     throw new Error("Selected account does not exist");
   }
 
-  const existing = await invoicesRepo.findByNumber(invoiceNumber);
+  const existing = await ds.invoices.findByNumber(invoiceNumber);
   if (existing) {
     throw new InvoiceNumberTakenError(invoiceNumber);
   }
@@ -163,20 +166,26 @@ async function runCreateTransaction(
     revertedAt: null,
   });
 
-  await runTransaction([
-    {
-      Put: {
-        Item: invoice,
-        ConditionExpression: "attribute_not_exists(PK)",
+  // Use DynamoDB transaction when on the real source, otherwise sequential writes
+  if (ds.source === "dynamo") {
+    await runTransaction([
+      {
+        Put: {
+          Item: invoice,
+          ConditionExpression: "attribute_not_exists(PK)",
+        },
       },
-    },
-    {
-      Put: {
-        Item: actionLog,
-        ConditionExpression: "attribute_not_exists(PK)",
+      {
+        Put: {
+          Item: actionLog,
+          ConditionExpression: "attribute_not_exists(PK)",
+        },
       },
-    },
-  ]);
+    ]);
+  } else {
+    await ds.invoices.create(invoice);
+    await ds.actionLogs.create(actionLog);
+  }
 
   return {
     invoice: {

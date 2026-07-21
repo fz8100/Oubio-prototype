@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getDataSource } from "@/lib/data-source";
 import { listAccounts, accountFilterSchema } from "@/lib/queries/accounts";
 import { ok, toHttpError, validationError } from "@/lib/errors";
 import { parseSearchParams } from "@/lib/http/request-validation";
@@ -14,7 +15,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(err.body, { status: err.status });
     }
 
-    const accounts = await listAccounts(parsed.data);
+    const ds = getDataSource();
+    const accounts = await listAccounts(ds, parsed.data);
     return NextResponse.json(ok(accounts));
   } catch (error) {
     const err = toHttpError(error);

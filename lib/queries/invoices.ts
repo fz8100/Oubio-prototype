@@ -1,4 +1,4 @@
-import { invoices as invoicesRepo, accounts as accountsRepo } from "@/lib/dynamo";
+import type { DataSource } from "@/lib/data-source";
 import type { InvoiceItem, InvoiceStatus } from "@/lib/dynamo/entities";
 import { z } from "zod";
 import { dateOnlySchema } from "@/lib/date-only";
@@ -63,6 +63,7 @@ function toRow(invoice: InvoiceItem, accountName: string): InvoiceRow {
 }
 
 async function decorateWithAccount(
+  ds: DataSource,
   _items: InvoiceItem[],
   accountIds: Set<string>,
 ): Promise<Map<string, string>> {
@@ -70,7 +71,7 @@ async function decorateWithAccount(
   const map = new Map<string, string>();
   await Promise.all(
     Array.from(accountIds).map(async (id) => {
-      const acc = await accountsRepo.getById(id);
+      const acc = await ds.accounts.getById(id);
       if (acc) map.set(id, acc.name);
     }),
   );
@@ -135,28 +136,35 @@ function sortInvoices(items: InvoiceItem[]): InvoiceItem[] {
   return sorted;
 }
 
-export async function listInvoices(filter: InvoiceFilter = {}): Promise<InvoiceRow[]> {
-  const all = await invoicesRepo.listAll();
+export async function listInvoices(
+  ds: DataSource,
+  filter: InvoiceFilter = {},
+): Promise<InvoiceRow[]> {
+  const all = await ds.invoices.listAll();
   const accountIds = new Set(all.map((inv) => inv.accountId));
-  const accountNames = await decorateWithAccount(all, accountIds);
+  const accountNames = await decorateWithAccount(ds, all, accountIds);
   const filtered = applyFilters(all, filter, accountNames);
   const sorted = sortInvoices(filtered);
   return sorted.map((inv) => toRow(inv, accountNames.get(inv.accountId) ?? ""));
 }
 
-export async function getInvoiceById(id: string): Promise<InvoiceRow | null> {
-  const invoice = await invoicesRepo.getById(id);
+export async function getInvoiceById(
+  ds: DataSource,
+  id: string,
+): Promise<InvoiceRow | null> {
+  const invoice = await ds.invoices.getById(id);
   if (!invoice) return null;
-  const account = await accountsRepo.getById(invoice.accountId);
+  const account = await ds.accounts.getById(invoice.accountId);
   return toRow(invoice, account?.name ?? "");
 }
 
 export async function getInvoiceByNumber(
+  ds: DataSource,
   invoiceNumber: string,
 ): Promise<InvoiceRow | null> {
-  const invoice = await invoicesRepo.findByNumber(invoiceNumber);
+  const invoice = await ds.invoices.findByNumber(invoiceNumber);
   if (!invoice) return null;
-  const account = await accountsRepo.getById(invoice.accountId);
+  const account = await ds.accounts.getById(invoice.accountId);
   return toRow(invoice, account?.name ?? "");
 }
 

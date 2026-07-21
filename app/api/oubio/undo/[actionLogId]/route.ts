@@ -26,6 +26,7 @@ import {
 import type { CanvasDocument } from "@/lib/canvas/schema";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
 import { undoResultSchema } from "./schema";
+import { getDataSource } from "@/lib/data-source";
 import { getActionLogById } from "@/lib/queries/history";
 import { restoreDeletedInvoice } from "@/lib/services/delete-restore";
 
@@ -45,18 +46,19 @@ export async function POST(
   try {
     const actionLogId = parseRouteId((await params).actionLogId);
 
-    const entry = await getActionLogById(actionLogId);
+    const ds_undo = getDataSource();
+    const entry = await getActionLogById(ds_undo, actionLogId);
     if (!entry) {
       return respondDoc(composeRecordNotFoundSurface("Action log"));
     }
 
     let result;
     if (entry.isCreate && entry.actionType === "CREATE_INVOICE") {
-      result = await undoInvoiceCreate({ actionLogId });
+      result = await undoInvoiceCreate(ds_undo, { actionLogId });
     } else if (entry.isUpdate && entry.actionType === "UPDATE_INVOICE") {
-      result = await undoInvoiceUpdate({ actionLogId });
+      result = await undoInvoiceUpdate(ds_undo, { actionLogId });
     } else if (entry.isDelete && entry.actionType === "DELETE_INVOICE") {
-      result = await restoreDeletedInvoice({ actionLogId });
+      result = await restoreDeletedInvoice(ds_undo, { actionLogId });
     } else {
       return respondDoc(composeRecordNotFoundSurface("Undo action type"));
     }
@@ -69,16 +71,17 @@ export async function POST(
     if (error instanceof UndoConcurrentChangeError) {
       try {
         const actionLogId = parseRouteId((await params).actionLogId);
-        const entry = await getActionLogById(actionLogId);
+        const ds_undo = getDataSource();
+        const entry = await getActionLogById(ds_undo, actionLogId);
         if (!entry) {
           return respondDoc(composeRecordNotFoundSurface("Action log"));
         }
 
         let blocked;
         if (entry.isCreate && entry.actionType === "CREATE_INVOICE") {
-          blocked = await blockUndoInvoiceCreate({ actionLogId });
+          blocked = await blockUndoInvoiceCreate(ds_undo, { actionLogId });
         } else if (entry.isUpdate && entry.actionType === "UPDATE_INVOICE") {
-          blocked = await blockUndoInvoiceUpdate({ actionLogId });
+          blocked = await blockUndoInvoiceUpdate(ds_undo, { actionLogId });
         } else {
           return respondDoc(composeDatabaseFailureSurface());
         }

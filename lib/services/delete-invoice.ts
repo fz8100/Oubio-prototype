@@ -5,7 +5,7 @@ import {
 import { newId } from "@/lib/dynamo/ids";
 import { isoOf, inverseIso } from "@/lib/dynamo/dates";
 import { runTransaction, TransactionConflictError } from "@/lib/dynamo/transactions";
-import { pendingActions, invoices } from "@/lib/dynamo";
+import type { DataSource } from "@/lib/data-source";
 import { PendingActionRepository } from "@/lib/dynamo/repositories/pending-actions";
 import { ActionLogRepository } from "@/lib/dynamo/repositories/action-logs";
 import { SNAPSHOT_SCHEMA_VERSION } from "@/lib/snapshots/schema";
@@ -90,6 +90,7 @@ export interface PreparedDelete {
 }
 
 export async function prepareDeleteInvoice(
+  ds: DataSource,
   options: PrepareDeleteInvoiceOptions,
 ): Promise<PreparedDelete> {
   const { command, invoice } = options;
@@ -126,7 +127,7 @@ export async function prepareDeleteInvoice(
     createdAt: getAppNow(),
     executedAt: null,
   });
-  await pendingActions.create(item);
+  await ds.pendingActions.create(item);
 
   return {
     pendingActionId: id,
@@ -177,20 +178,21 @@ export interface DeleteReceiptData {
 }
 
 export async function executeDeleteInvoice(
+  ds: DataSource,
   options: ExecuteDeleteInvoiceOptions,
 ): Promise<DeleteReceiptData> {
-  const pending = await pendingActions.getById(options.pendingActionId);
+  const pending = await ds.pendingActions.getById(options.pendingActionId);
   if (!pending) {
     throw new AppError("NOT_FOUND", "Pending action not found.");
   }
   const payload = validatePendingForExecution(pending);
-  const invoice = await invoices.getById(payload.targetId);
+  const invoice = await ds.invoices.getById(payload.targetId);
   if (!invoice) {
     throw new DeleteTargetNotFoundError();
   }
 
   if (invoice.version !== pending.expectedVersion) {
-    await pendingActions.updateStatus(pending.id, "CANCELLED");
+    await ds.pendingActions.updateStatus(pending.id, "CANCELLED");
     throw new DeletePendingVersionChangedError();
   }
 
@@ -300,8 +302,11 @@ function isDeleteConflict(error: unknown): boolean {
   return isConditionalCheckFailed(error);
 }
 
-export async function cancelPendingAction(pendingActionId: string): Promise<void> {
-  const pending = await pendingActions.getById(pendingActionId);
+export async function cancelPendingAction(
+  ds: DataSource,
+  pendingActionId: string,
+): Promise<void> {
+  const pending = await ds.pendingActions.getById(pendingActionId);
   if (!pending) {
     throw new AppError("NOT_FOUND", "Pending action not found.");
   }
@@ -311,8 +316,8 @@ export async function cancelPendingAction(pendingActionId: string): Promise<void
 
   const now = getAppNow();
   if (now > new Date(pending.expiresAt)) {
-    await pendingActions.updateStatus(pending.id, "EXPIRED");
+    await ds.pendingActions.updateStatus(pending.id, "EXPIRED");
     throw new DeletePendingExpiredError();
   }
-  await pendingActions.updateStatus(pending.id, "CANCELLED");
+  await ds.pendingActions.updateStatus(pending.id, "CANCELLED");
 }

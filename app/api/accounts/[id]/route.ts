@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { accounts } from "@/lib/dynamo";
+import { getDataSource } from "@/lib/data-source";
 import { getAccountById } from "@/lib/queries/accounts";
 import { ok, toHttpError, notFound, validationError } from "@/lib/errors";
 import { z } from "zod";
@@ -29,8 +29,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    const ds = getDataSource();
     const id = parseRouteId((await params).id);
-    const account = await getAccountById(id);
+    const account = await getAccountById(ds, id);
     if (!account) {
       const err = toHttpError(notFound("Account"));
       return NextResponse.json(err.body, { status: err.status });
@@ -56,10 +57,11 @@ export async function PATCH(
       return NextResponse.json(err.body, { status: err.status });
     }
 
+    const ds = getDataSource();
     const { expectedVersion, ...data } = parsed.data;
 
     try {
-      await accounts.updateById(id, expectedVersion, data);
+      await ds.accounts.updateById(id, expectedVersion, data);
     } catch (error) {
       if (isAccountConflict(error)) {
         return NextResponse.json(
@@ -78,7 +80,7 @@ export async function PATCH(
       throw error;
     }
 
-    const updated = await getAccountById(id);
+    const updated = await getAccountById(ds, id);
     if (!updated) {
       const err = toHttpError(notFound("Account"));
       return NextResponse.json(err.body, { status: err.status });

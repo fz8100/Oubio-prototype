@@ -1,4 +1,4 @@
-import { accounts as accountsRepo, invoices as invoicesRepo } from "@/lib/dynamo";
+import type { DataSource } from "@/lib/data-source";
 import type { AccountItem, InvoiceItem } from "@/lib/dynamo/entities";
 import { z } from "zod";
 
@@ -64,14 +64,17 @@ function filterAccounts(items: AccountItem[], filter: AccountFilter): AccountIte
   return result;
 }
 
-export async function listAccounts(filter: AccountFilter = {}): Promise<AccountRow[]> {
-  const all = await accountsRepo.listAll();
+export async function listAccounts(
+  ds: DataSource,
+  filter: AccountFilter = {},
+): Promise<AccountRow[]> {
+  const all = await ds.accounts.listAll();
   const filtered = filterAccounts(all, filter);
   const sorted = sortAccounts(filtered, filter.sortBy);
 
   const aggregates = new Map<string, { count: number; amount: number }>();
   for (const acc of sorted) {
-    const open = await invoicesRepo.listByAccountWithOpenStatus(acc.id);
+    const open = await ds.invoices.listByAccountWithOpenStatus(acc.id);
     const sum = open.reduce((total, inv) => total + inv.amountCents, 0);
     aggregates.set(acc.id, { count: open.length, amount: sum });
   }
@@ -96,10 +99,13 @@ export async function listAccounts(filter: AccountFilter = {}): Promise<AccountR
   });
 }
 
-export async function getAccountById(id: string): Promise<AccountRow | null> {
-  const acc = await accountsRepo.getById(id);
+export async function getAccountById(
+  ds: DataSource,
+  id: string,
+): Promise<AccountRow | null> {
+  const acc = await ds.accounts.getById(id);
   if (!acc) return null;
-  const open = await invoicesRepo.listByAccountWithOpenStatus(acc.id);
+  const open = await ds.invoices.listByAccountWithOpenStatus(acc.id);
   const openAmount = open.reduce((total, inv) => total + inv.amountCents, 0);
   return {
     id: acc.id,

@@ -1,3 +1,4 @@
+import { dynamoDataSource } from "@/lib/data-source";
 import { beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -69,7 +70,7 @@ describe("GET /api/oubio/history", () => {
   it("returns the newest-first list with typed DTOs after multiple actions", async () => {
     const account = await testData.accounts.findByName("Acme Robotics");
     if (!account) throw new Error("Acme Robotics not found in seed");
-    await createInvoiceWithLog({
+    await createInvoiceWithLog(dynamoDataSource, {
       command: "Create",
       accountId: account.id,
       amountCents: 100000,
@@ -78,7 +79,7 @@ describe("GET /api/oubio/history", () => {
       dueAt: "2026-08-15",
       description: "Test create",
     });
-    await updateInvoiceWithLog({
+    await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
@@ -109,7 +110,7 @@ describe("GET /api/oubio/history", () => {
   });
 
   it("filters by the executed tab", async () => {
-    await updateInvoiceWithLog({
+    await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
@@ -124,7 +125,7 @@ describe("GET /api/oubio/history", () => {
   });
 
   it("does not leak raw snapshots in the API response", async () => {
-    await updateInvoiceWithLog({
+    await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
@@ -147,7 +148,7 @@ describe("GET /api/oubio/history/count", () => {
     if (!body.ok) throw new Error("Expected success envelope");
     expect(body.data.count).toBe(0);
 
-    await updateInvoiceWithLog({
+    await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },

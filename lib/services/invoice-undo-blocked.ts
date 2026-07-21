@@ -1,4 +1,4 @@
-import { actionLogs, invoices, accounts } from "@/lib/dynamo";
+import type { DataSource } from "@/lib/data-source";
 import { invoiceSnapshotSchema, type InvoiceSnapshot } from "@/lib/snapshots/schema";
 import {
   UndoNotEligibleError,
@@ -100,17 +100,18 @@ function detectChangedFields(
 }
 
 export async function blockUndoInvoiceUpdate(
+  ds: DataSource,
   options: BlockUndoOptions,
 ): Promise<BlockedUndoData> {
-  const log = await actionLogs.getById(options.actionLogId);
+  const log = await ds.actionLogs.getById(options.actionLogId);
   if (!log) throw new UndoNotEligibleError("Action log not found");
   validateEligible(log);
   const snapshot = parseSnapshotPermissive(log.beforeState);
-  const current = await invoices.getById(log.targetId);
+  const current = await ds.invoices.getById(log.targetId);
   if (!current) throw new UndoInvoiceMissingError();
   const afterSnapshot = log.afterState ? parseSnapshotPermissive(log.afterState) : null;
 
-  await actionLogs.markBlocked(log.id);
+  await ds.actionLogs.markBlocked(log.id);
 
   const beforeOubio = snapshotToComparisonRows(snapshot, log.entityLabel);
   const afterOubio = afterSnapshot
@@ -134,18 +135,19 @@ export async function blockUndoInvoiceUpdate(
 }
 
 export async function blockUndoInvoiceCreate(
+  ds: DataSource,
   options: BlockUndoOptions,
 ): Promise<BlockedUndoData> {
-  const log = await actionLogs.getById(options.actionLogId);
+  const log = await ds.actionLogs.getById(options.actionLogId);
   if (!log) throw new UndoNotEligibleError("Action log not found");
   validateEligible(log);
   if (log.actionType !== "CREATE_INVOICE")
     throw new UndoNotEligibleError("Not a create action");
   const snapshot = parseSnapshotPermissive(log.afterState ?? log.beforeState);
 
-  const current = await invoices.getById(log.targetId);
+  const current = await ds.invoices.getById(log.targetId);
   if (!current) throw new UndoInvoiceMissingError();
-  await actionLogs.markBlocked(log.id);
+  await ds.actionLogs.markBlocked(log.id);
 
   const beforeOubio: ComparisonRow[] = [
     { label: "Invoice", value: "—" },
@@ -167,5 +169,3 @@ export async function blockUndoInvoiceCreate(
     changedAfterAction,
   };
 }
-
-void accounts;

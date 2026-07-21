@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { accounts, invoices as invoicesRepo } from "@/lib/dynamo";
+import { getDataSource } from "@/lib/data-source";
 import { getInvoiceById } from "@/lib/queries/invoices";
 import { ok, toHttpError, notFound, validationError } from "@/lib/errors";
 import { z } from "zod";
@@ -33,8 +33,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    const ds = getDataSource();
     const id = parseRouteId((await params).id);
-    const invoice = await getInvoiceById(id);
+    const invoice = await getInvoiceById(ds, id);
     if (!invoice) {
       const err = toHttpError(notFound("Invoice"));
       return NextResponse.json(err.body, { status: err.status });
@@ -61,9 +62,10 @@ export async function PATCH(
       return NextResponse.json(err.body, { status: err.status });
     }
 
+    const ds = getDataSource();
     const { expectedVersion, issuedAt, dueAt, ...data } = parsed.data;
 
-    const account = await accounts.getById(data.accountId);
+    const account = await ds.accounts.getById(data.accountId);
     if (!account) {
       return NextResponse.json(
         {
@@ -79,7 +81,7 @@ export async function PATCH(
     }
 
     try {
-      await invoicesRepo.updateById(id, expectedVersion, {
+      await ds.invoices.updateById(id, expectedVersion, {
         accountId: data.accountId,
         description: data.description,
         amountCents: data.amountCents,
@@ -105,7 +107,7 @@ export async function PATCH(
       throw error;
     }
 
-    const updated = await getInvoiceById(id);
+    const updated = await getInvoiceById(ds, id);
     if (!updated) {
       const err = toHttpError(notFound("Invoice"));
       return NextResponse.json(err.body, { status: err.status });

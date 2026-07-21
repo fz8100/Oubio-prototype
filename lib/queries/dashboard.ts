@@ -1,11 +1,11 @@
-import { accounts as accountsRepo, invoices as invoicesRepo } from "@/lib/dynamo";
+import type { DataSource } from "@/lib/data-source";
 import {
   getAppNow,
   startOfUtcMonth,
   startOfNextUtcMonth,
   isDueWithinDays,
 } from "@/lib/dates";
-import type { AccountItem, InvoiceItem } from "@/lib/dynamo/entities";
+import type { AccountItem } from "@/lib/dynamo/entities";
 
 export interface DashboardMetrics {
   activeMrrCents: number;
@@ -34,14 +34,14 @@ export interface DashboardMetrics {
   julyTotalAmountCents: number;
 }
 
-export async function getDashboardMetrics(): Promise<DashboardMetrics> {
+export async function getDashboardMetrics(ds: DataSource): Promise<DashboardMetrics> {
   const now = getAppNow();
   const monthStart = startOfUtcMonth(now);
   const nextMonthStart = startOfNextUtcMonth(now);
 
   const [allAccounts, allInvoices] = await Promise.all([
-    accountsRepo.listAll(),
-    invoicesRepo.listAll(),
+    ds.accounts.listAll(),
+    ds.invoices.listAll(),
   ]);
 
   const activeAccounts = allAccounts.filter((a) => a.status === "Active");
@@ -123,12 +123,12 @@ export interface DashboardData {
   }>;
 }
 
-export async function getDashboardData(): Promise<DashboardData> {
+export async function getDashboardData(ds: DataSource): Promise<DashboardData> {
   const [metrics, allAccounts, recentInvoices, outstandingInvoices] = await Promise.all([
-    getDashboardMetrics(),
-    accountsRepo.listAll(),
-    invoicesRepo.listRecent(8),
-    invoicesRepo.listOutstanding(),
+    getDashboardMetrics(ds),
+    ds.accounts.listAll(),
+    ds.invoices.listRecent(8),
+    ds.invoices.listOutstanding(),
   ]);
 
   const accountById = new Map<string, AccountItem>();
@@ -196,4 +196,4 @@ export async function getDashboardData(): Promise<DashboardData> {
   };
 }
 
-export type { InvoiceItem };
+export type { InvoiceItem } from "@/lib/dynamo/entities";

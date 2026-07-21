@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getDataSource } from "@/lib/data-source";
 import { AppError, ok, toHttpError } from "@/lib/errors";
 import {
   InvoiceNoChangeError,
@@ -34,7 +35,8 @@ export async function POST(request: NextRequest) {
 
     let result;
     try {
-      result = await updateInvoiceWithLog({
+      const ds = getDataSource();
+      result = await updateInvoiceWithLog(ds, {
         command,
         invoiceNumber,
         changes,

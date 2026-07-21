@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { dateOnlySchema } from "@/lib/date-only";
 import { AppError, ok, toHttpError, validationError } from "@/lib/errors";
-import { accounts } from "@/lib/dynamo";
+import { getDataSource } from "@/lib/data-source";
 import { getInvoiceById } from "@/lib/queries/invoices";
 import {
   createInvoiceWithLog,
@@ -46,6 +46,7 @@ const invoiceFormBodySchema = invoiceFormBodySource
   });
 
 export async function POST(request: NextRequest) {
+  const ds_forms = getDataSource();
   try {
     let body: unknown;
     try {
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest) {
 
     const data = parsed.data;
 
-    const account = await accounts.getById(data.accountId);
+    const account = await ds_forms.accounts.getById(data.accountId);
     if (!account) {
       const err = toHttpError(validationError("Selected account does not exist"));
       return NextResponse.json(err.body, { status: err.status });
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
 
     let result;
     try {
-      result = await createInvoiceWithLog({
+      result = await createInvoiceWithLog(ds_forms, {
         command: "Create an invoice from the Oubio form",
         accountId: data.accountId,
         amountCents: data.amountCents,
@@ -94,7 +95,7 @@ export async function POST(request: NextRequest) {
       throw error;
     }
 
-    const full = await getInvoiceById(result.invoice.id);
+    const full = await getInvoiceById(ds_forms, result.invoice.id);
     if (!full) {
       const err = toHttpError(
         new AppError("INTERNAL_ERROR", "Created invoice could not be read back"),

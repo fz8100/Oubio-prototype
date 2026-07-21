@@ -24,7 +24,7 @@ import {
 import { ok } from "@/lib/errors";
 import { planRequestSchema } from "@/lib/planner/request";
 import { PlannerInputError } from "@/lib/demo-parser";
-import { accounts as accountsRepo, invoices as invoicesRepo } from "@/lib/dynamo";
+import { getDataSource } from "@/lib/data-source";
 import {
   InvoiceNoChangeError,
   InvoiceNotFoundError,
@@ -83,20 +83,21 @@ export async function POST(request: NextRequest) {
     }
 
     let doc;
+    const ds = getDataSource();
 
     if (
       plan.intent === "QUERY_INVOICES" &&
       plan.presentationKey === "invoice_status_summary"
     ) {
-      const metrics = await getDashboardMetrics();
-      const invoices = await listInvoices({ status: "Pending" });
+      const metrics = await getDashboardMetrics(ds);
+      const invoices = await listInvoices(ds, { status: "Pending" });
       doc = composePendingInvoiceSurface(metrics, invoices);
     } else if (
       plan.intent === "QUERY_INVOICES" &&
       plan.presentationKey === "invoice_list"
     ) {
       const minCents = plan.arguments.minimumAmountCents;
-      const invoices = await listInvoices({
+      const invoices = await listInvoices(ds, {
         status: plan.arguments.status ?? "Overdue",
         minimumAmountCents: minCents,
       });
@@ -111,7 +112,7 @@ export async function POST(request: NextRequest) {
       }
       doc = composeFilteredInvoiceSurface(invoices, filters);
     } else if (plan.intent === "COMPARE_INVOICES") {
-      const metrics = await getDashboardMetrics();
+      const metrics = await getDashboardMetrics(ds);
       doc = composeInvoiceComparisonSurface(
         metrics.julyPaidCount,
         metrics.julyPaidAmountCents,
@@ -123,7 +124,7 @@ export async function POST(request: NextRequest) {
       plan.intent === "CREATE_INVOICE_FORM" &&
       plan.presentationKey === "invoice_create_form"
     ) {
-      const accounts = await listAccounts({});
+      const accounts = await listAccounts(ds, {});
       const requestedName = plan.arguments.accountName?.trim();
       const matched = requestedName
         ? (accounts.find(
@@ -155,13 +156,13 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(ok(safeCanvasDoc(doc)));
       }
       try {
-        const result = await updateInvoiceWithLog({
+        const result = await updateInvoiceWithLog(ds, {
           command: plan.humanReadable,
           invoiceNumber: plan.arguments.invoiceNumber,
           changes: plan.arguments.changes,
         });
-        const current = await invoicesRepo.getById(result.invoice.id);
-        const account = current ? await accountsRepo.getById(current.accountId) : null;
+        const current = await ds.invoices.getById(result.invoice.id);
+        const account = current ? await ds.accounts.getById(current.accountId) : null;
         doc = composeInvoiceUpdateReceiptSurface({
           invoice: {
             id: result.invoice.id,
@@ -200,24 +201,24 @@ export async function POST(request: NextRequest) {
       plan.intent === "DELETE_INVOICE" &&
       plan.presentationKey === "invoice_delete_confirmation"
     ) {
-      doc = await handleDeleteInvoiceRun(plan);
+      doc = await handleDeleteInvoiceRun(ds, plan);
     } else if (plan.intent === "UNDO" && plan.operation === "undo_last") {
-      doc = await handleUndoRun(plan);
+      doc = await handleUndoRun(ds, plan);
     } else if (plan.intent === "INSPECT") {
       if (plan.arguments.entityType === "invoice") {
-        const invoice = await getInvoiceByNumber(plan.arguments.entityRef);
+        const invoice = await getInvoiceByNumber(ds, plan.arguments.entityRef);
         if (!invoice) {
           doc = composeRecordNotFoundSurface(plan.arguments.entityRef);
         } else {
           doc = composeInvoiceDetailSurface(invoice);
         }
       } else if (plan.arguments.entityType === "account") {
-        const accounts = await listAccounts({ search: plan.arguments.entityRef });
+        const accounts = await listAccounts(ds, { search: plan.arguments.entityRef });
         const account = accounts[0] ?? null;
         if (!account) {
           doc = composeRecordNotFoundSurface(plan.arguments.entityRef);
         } else {
-          const relatedInvoices = await listInvoices({
+          const relatedInvoices = await listInvoices(ds, {
             accountName: account.name,
           });
           doc = composeAccountSummarySurface(account, relatedInvoices);

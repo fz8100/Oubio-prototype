@@ -5,7 +5,7 @@ import {
 import { getAppNow, utcMidnightFromDateOnly } from "@/lib/dates";
 import { runTransaction, TransactionConflictError } from "@/lib/dynamo/transactions";
 import { isConditionalCheckFailed, toAppError } from "@/lib/dynamo/errors";
-import { invoices, accounts, actionLogs } from "@/lib/dynamo";
+import type { DataSource } from "@/lib/data-source";
 import { ActionLogRepository } from "@/lib/dynamo/repositories/action-logs";
 import { SNAPSHOT_SCHEMA_VERSION } from "@/lib/snapshots/schema";
 import { newId } from "@/lib/dynamo/ids";
@@ -85,17 +85,18 @@ export function hasInvoiceChanges(
 }
 
 export async function updateInvoiceWithLog(
+  ds: DataSource,
   input: InvoiceUpdateInput,
 ): Promise<InvoiceUpdateResult> {
   if (!hasInvoiceChanges(input.changes)) {
     throw new InvoiceNoChangeError();
   }
 
-  const current = await invoices.findByNumber(input.invoiceNumber);
+  const current = await ds.invoices.findByNumber(input.invoiceNumber);
   if (!current) {
     throw new InvoiceNotFoundError(input.invoiceNumber);
   }
-  const account = await accounts.getById(current.accountId);
+  const account = await ds.accounts.getById(current.accountId);
   if (!account) {
     throw new InvoiceNotFoundError(input.invoiceNumber);
   }
@@ -141,7 +142,7 @@ export async function updateInvoiceWithLog(
       createdAt: getAppNow(),
       revertedAt: null,
     });
-    await actionLogs.create(log);
+    await ds.actionLogs.create(log);
     return {
       invoice: {
         id: current.id,
@@ -219,22 +220,27 @@ export async function updateInvoiceWithLog(
   });
 
   try {
-    await runTransaction([
-      {
-        Put: {
-          Item: updatedItem,
-          ConditionExpression: "attribute_exists(PK) AND #v = :expectedVersion",
-          ExpressionAttributeNames: { "#v": "version" },
-          ExpressionAttributeValues: { ":expectedVersion": current.version },
+    if (ds.source === "dynamo") {
+      await runTransaction([
+        {
+          Put: {
+            Item: updatedItem,
+            ConditionExpression: "attribute_exists(PK) AND #v = :expectedVersion",
+            ExpressionAttributeNames: { "#v": "version" },
+            ExpressionAttributeValues: { ":expectedVersion": current.version },
+          },
         },
-      },
-      {
-        Put: {
-          Item: log,
-          ConditionExpression: "attribute_not_exists(PK)",
+        {
+          Put: {
+            Item: log,
+            ConditionExpression: "attribute_not_exists(PK)",
+          },
         },
-      },
-    ]);
+      ]);
+    } else {
+      await ds.invoices.updateById(current.id, current.version, input.changes);
+      await ds.actionLogs.create(log);
+    }
   } catch (error) {
     if (isUpdateConflict(error)) {
       throw new InvoiceUpdateConflictError();

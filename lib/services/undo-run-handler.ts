@@ -1,3 +1,4 @@
+import type { DataSource } from "@/lib/data-source";
 import type { CanvasDocument } from "@/lib/canvas/schema";
 import {
   composeUndoReceipt,
@@ -34,11 +35,14 @@ function undoReceiptFromResult(
   });
 }
 
-export async function handleUndoRun(plan: UndoPlan): Promise<CanvasDocument> {
+export async function handleUndoRun(
+  ds: DataSource,
+  plan: UndoPlan,
+): Promise<CanvasDocument> {
   try {
     const entityType = "Invoice";
     const actionType = plan.arguments.actionType ?? "UPDATE_INVOICE";
-    const last = await undoLast({ entityType, actionType });
+    const last = await undoLast(ds, { entityType, actionType });
 
     if (!last) {
       return composeErrorSurface("No eligible action found to undo.", false);
@@ -46,11 +50,13 @@ export async function handleUndoRun(plan: UndoPlan): Promise<CanvasDocument> {
 
     if (last.actionType === "UPDATE_INVOICE") {
       try {
-        const result = await undoInvoiceUpdate({ actionLogId: last.actionLogId });
+        const result = await undoInvoiceUpdate(ds, { actionLogId: last.actionLogId });
         return undoReceiptFromResult(result);
       } catch (undoError) {
         if (undoError instanceof UndoConcurrentChangeError) {
-          const blocked = await blockUndoInvoiceUpdate({ actionLogId: last.actionLogId });
+          const blocked = await blockUndoInvoiceUpdate(ds, {
+            actionLogId: last.actionLogId,
+          });
           return composeManualReview(blocked);
         }
         if (undoError instanceof UndoNotEligibleError) {
@@ -62,11 +68,13 @@ export async function handleUndoRun(plan: UndoPlan): Promise<CanvasDocument> {
 
     if (last.actionType === "CREATE_INVOICE") {
       try {
-        const result = await undoInvoiceCreate({ actionLogId: last.actionLogId });
+        const result = await undoInvoiceCreate(ds, { actionLogId: last.actionLogId });
         return undoReceiptFromResult(result);
       } catch (undoError) {
         if (undoError instanceof UndoConcurrentChangeError) {
-          const blocked = await blockUndoInvoiceCreate({ actionLogId: last.actionLogId });
+          const blocked = await blockUndoInvoiceCreate(ds, {
+            actionLogId: last.actionLogId,
+          });
           return composeManualReview(blocked);
         }
         if (undoError instanceof UndoNotEligibleError) {
@@ -78,7 +86,7 @@ export async function handleUndoRun(plan: UndoPlan): Promise<CanvasDocument> {
 
     if (last.actionType === "DELETE_INVOICE") {
       try {
-        const result = await restoreDeletedInvoice({ actionLogId: last.actionLogId });
+        const result = await restoreDeletedInvoice(ds, { actionLogId: last.actionLogId });
         return composeUndoReceipt({
           actionLogId: result.actionLogId,
           entityId: result.entityId,

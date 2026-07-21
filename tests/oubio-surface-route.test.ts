@@ -1,3 +1,4 @@
+import { dynamoDataSource } from "@/lib/data-source";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -33,7 +34,7 @@ async function fetchSurface(id: string): Promise<Response> {
 
 describe("GET /api/oubio/actions/[actionLogId]/surface", () => {
   it("rebuilds a change_receipt for an UPDATE log deterministically", async () => {
-    const result = await updateInvoiceWithLog({
+    const result = await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
@@ -67,7 +68,7 @@ describe("GET /api/oubio/actions/[actionLogId]/surface", () => {
   });
 
   it("does not return raw snapshot JSON in the response", async () => {
-    const result = await updateInvoiceWithLog({
+    const result = await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },

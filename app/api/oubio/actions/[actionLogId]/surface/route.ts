@@ -10,7 +10,7 @@ import {
 import { formatDate } from "@/lib/dates";
 import { parseRouteId } from "@/lib/http/request-validation";
 import type { BlockedUndoData } from "@/lib/services/invoice-undo";
-import { invoices as invoicesRepo } from "@/lib/dynamo";
+import { getDataSource } from "@/lib/data-source";
 import { centsDisplay } from "@/lib/services/invoice-undo";
 
 export async function GET(
@@ -18,8 +18,9 @@ export async function GET(
   { params }: { params: Promise<{ actionLogId: string }> },
 ) {
   try {
+    const ds = getDataSource();
     const actionLogId = parseRouteId((await params).actionLogId);
-    const entry = await getActionLogById(actionLogId);
+    const entry = await getActionLogById(ds, actionLogId);
     if (!entry) {
       const err = toHttpError(new AppError("NOT_FOUND", "Action not found"));
       return NextResponse.json(err.body, { status: err.status });
@@ -112,7 +113,8 @@ function parseDateValue(value: string): Date {
 }
 
 async function buildBlockedUndoData(entry: ActionLogListEntry): Promise<BlockedUndoData> {
-  const current = await invoicesRepo.getById(entry.targetId);
+  const ds = getDataSource();
+  const current = await ds.invoices.getById(entry.targetId);
   if (!current) {
     throw new AppError("NOT_FOUND", "Invoice no longer exists");
   }

@@ -21,7 +21,7 @@ import {
   composeDatabaseFailureSurface,
 } from "@/lib/canvas/composers";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
-import { pendingActions } from "@/lib/dynamo";
+import { getDataSource } from "@/lib/data-source";
 
 function safeDoc(doc: unknown): unknown {
   const validated = canvasDocumentSchema.safeParse(doc);
@@ -57,7 +57,8 @@ export async function POST(
       );
     }
 
-    const receipt = await executeDeleteInvoice({ pendingActionId });
+    const ds = getDataSource();
+    const receipt = await executeDeleteInvoice(ds, { pendingActionId });
     const document = composeDeleteReceipt(receipt);
     const validated = canvasDocumentSchema.parse(document);
 
@@ -67,7 +68,8 @@ export async function POST(
       const id = parseRouteId((await params).pendingActionId);
       let entityLabel = "invoice";
       try {
-        const pending = await pendingActions.getById(id);
+        const ds = getDataSource();
+        const pending = await ds.pendingActions.getById(id);
         if (pending) entityLabel = pending.entityLabel;
       } catch {
         // Use default
@@ -78,7 +80,8 @@ export async function POST(
       const id = parseRouteId((await params).pendingActionId);
       let entityLabel = "invoice";
       try {
-        const pending = await pendingActions.getById(id);
+        const ds = getDataSource();
+        const pending = await ds.pendingActions.getById(id);
         if (pending) entityLabel = pending.entityLabel;
       } catch {
         // Use default
@@ -89,7 +92,8 @@ export async function POST(
       const id = parseRouteId((await params).pendingActionId);
       let entityLabel = "invoice";
       try {
-        const pending = await pendingActions.getById(id);
+        const ds = getDataSource();
+        const pending = await ds.pendingActions.getById(id);
         if (pending) entityLabel = pending.entityLabel;
       } catch {
         // Use default

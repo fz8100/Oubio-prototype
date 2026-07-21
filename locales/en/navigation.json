@@ -10,5 +10,8 @@
   "sidebarTooltip": "Navigate to {{page}}",
   "settingsUnavailable": "Settings — not available in demo",
   "overviewDisabledHint": "Overview is not available in this prototype. Open the Workspace to interact with the Oubio canvas.",
-  "openWorkspace": "Open the Oubio Workspace"
+  "openWorkspace": "Open the Oubio Workspace",
+  "startDemo": "Start Demo",
+  "resumeDemo": "Resume demo",
+  "startDemoFailed": "Failed to start demo. Please try again."
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getDataSource } from "@/lib/data-source";
 import { AppError, ok, toHttpError } from "@/lib/errors";
 import { countActionLogs, listActionLogs } from "@/lib/queries/history";
 import { historyFilterEnum, toHistoryItemDto } from "./schema";
@@ -13,8 +14,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(err.body, { status: err.status });
     }
 
-    const entries = await listActionLogs({ filter: parsed.data });
-    const count = await countActionLogs();
+    const ds = getDataSource();
+    const entries = await listActionLogs(ds, { filter: parsed.data });
+    const count = await countActionLogs(ds);
     return NextResponse.json(
       ok({
         items: entries.map(toHistoryItemDto),

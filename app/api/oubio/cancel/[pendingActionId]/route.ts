@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getDataSource } from "@/lib/data-source";
 import { ok } from "@/lib/errors";
 import { parseRouteId } from "@/lib/http/request-validation";
 import {
@@ -13,7 +14,6 @@ import {
   composeDatabaseFailureSurface,
 } from "@/lib/canvas/composers";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
-import { pendingActions } from "@/lib/dynamo";
 
 export async function POST(
   _request: NextRequest,
@@ -21,7 +21,8 @@ export async function POST(
 ) {
   const pendingActionId = parseRouteId((await params).pendingActionId);
   try {
-    await cancelPendingAction(pendingActionId);
+    const ds = getDataSource();
+    await cancelPendingAction(ds, pendingActionId);
 
     const document = composeUnsupportedSurface(
       "Deletion cancelled. The invoice was not removed.",
@@ -33,7 +34,7 @@ export async function POST(
     if (error instanceof DeletePendingExpiredError) {
       let entityLabel = "invoice";
       try {
-        const pending = await pendingActions.getById(pendingActionId);
+        const ds = getDataSource(); const pending = await ds.pendingActions.getById(pendingActionId);
         if (pending) entityLabel = pending.entityLabel;
       } catch {
         // Use default
@@ -43,7 +44,7 @@ export async function POST(
     if (error instanceof DeletePendingAlreadyUsedError) {
       let entityLabel = "invoice";
       try {
-        const pending = await pendingActions.getById(pendingActionId);
+        const ds = getDataSource(); const pending = await ds.pendingActions.getById(pendingActionId);
         if (pending) entityLabel = pending.entityLabel;
       } catch {
         // Use default

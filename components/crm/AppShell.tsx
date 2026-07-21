@@ -1,6 +1,8 @@
 import React from "react";
 import { IconSidebar } from "@/components/shell/IconSidebar";
 import { AppBackground } from "@/components/shell/AppBackground";
+import { ResetDemoButton } from "@/components/shell/ResetDemoButton";
+import { isSessionIsolated } from "@/lib/is-session-isolated";
 
 interface AppShellProps {
   topBar: React.ReactNode;
@@ -42,6 +44,11 @@ export function AppShell({ topBar, children, contentMode = "page" }: AppShellPro
             >
               {children}
             </main>
+            {isSessionIsolated() && contentMode !== "workspace" && (
+              <footer className="flex justify-end border-t border-border px-6 py-2">
+                <ResetDemoButton />
+              </footer>
+            )}
           </div>
         </div>
       </div>

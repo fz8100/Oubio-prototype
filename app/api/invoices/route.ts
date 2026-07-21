@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getDataSource } from "@/lib/data-source";
 import { listInvoices, invoiceFilterSchema } from "@/lib/queries/invoices";
 import { ok, toHttpError, validationError } from "@/lib/errors";
 import { parseSearchParams } from "@/lib/http/request-validation";
@@ -14,7 +15,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(err.body, { status: err.status });
     }
 
-    const invoices = await listInvoices(parsed.data);
+    const ds = getDataSource();
+    const invoices = await listInvoices(ds, parsed.data);
     return NextResponse.json(ok(invoices));
   } catch (error) {
     const err = toHttpError(error);

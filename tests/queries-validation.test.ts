@@ -1,3 +1,4 @@
+import { dynamoDataSource } from "@/lib/data-source";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { seedDatabase } from "@/lib/services/seed-service";
 import { invoiceFilterSchema, listInvoices } from "@/lib/queries/invoices";
@@ -26,7 +27,7 @@ describe("invoice filter validation", () => {
 
 describe("invoice query boundaries", () => {
   it("uses a half-open dateTo boundary", async () => {
-    const rows = await listInvoices({
+    const rows = await listInvoices(dynamoDataSource, {
       dateFrom: "2026-07-01",
       dateTo: "2026-07-01",
     });
@@ -37,7 +38,10 @@ describe("invoice query boundaries", () => {
   });
 
   it("uses strict greater-than amount filtering", async () => {
-    const rows = await listInvoices({ status: "Overdue", minimumAmountCents: 500000 });
+    const rows = await listInvoices(dynamoDataSource, {
+      status: "Overdue",
+      minimumAmountCents: 500000,
+    });
     expect(rows).toHaveLength(2);
     expect(rows.reduce((sum, row) => sum + row.amountCents, 0)).toBe(2145000);
     expect(rows.some((row) => row.invoiceNumber === "INV-2026-1049")).toBe(false);
@@ -46,14 +50,14 @@ describe("invoice query boundaries", () => {
 
 describe("account aggregates and numbering", () => {
   it("returns exact open invoice aggregates", async () => {
-    const rows = await listAccounts({ search: "Acme" });
+    const rows = await listAccounts(dynamoDataSource, { search: "Acme" });
     expect(rows).toHaveLength(1);
     expect(rows[0]?.openInvoiceCount).toBe(1);
     expect(rows[0]?.openInvoiceAmountCents).toBe(450000);
   });
 
   it("returns INV-2026-1055 after reset", async () => {
-    await expect(getNextInvoiceNumber()).resolves.toBe("INV-2026-1055");
+    await expect(getNextInvoiceNumber(dynamoDataSource)).resolves.toBe("INV-2026-1055");
   });
 });
 

@@ -4,7 +4,7 @@ import {
 } from "@aws-sdk/client-dynamodb";
 import { inverseIso } from "@/lib/dynamo/dates";
 import { runTransaction, TransactionConflictError } from "@/lib/dynamo/transactions";
-import { actionLogs, invoices, accounts } from "@/lib/dynamo";
+import type { DataSource } from "@/lib/data-source";
 import { invoiceSnapshotSchema } from "@/lib/snapshots/schema";
 import { utcMidnightFromDateOnly, getAppNow } from "@/lib/dates";
 import { isConditionalCheckFailed, toAppError } from "@/lib/dynamo/errors";
@@ -122,6 +122,7 @@ export interface UndoLastOptions {
 }
 
 export async function undoLast(
+  ds: DataSource,
   options: UndoLastOptions = {},
 ): Promise<UndoLastResult | null> {
   const entityTypeValue =
@@ -132,7 +133,7 @@ export async function undoLast(
         : undefined;
   const actionType = options.actionType as
     "CREATE_INVOICE" | "UPDATE_INVOICE" | "DELETE_INVOICE" | undefined;
-  const log = await actionLogs.findLastUndoable({
+  const log = await ds.actionLogs.findLastUndoable({
     entityTypeValue,
     actionType,
   });
@@ -161,14 +162,15 @@ export interface UndoInvoiceUpdateOptions {
 }
 
 export async function undoInvoiceUpdate(
+  ds: DataSource,
   options: UndoInvoiceUpdateOptions,
 ): Promise<UndoResult> {
-  const log = await actionLogs.getById(options.actionLogId);
+  const log = await ds.actionLogs.getById(options.actionLogId);
   if (!log) throw new UndoNotEligibleError("Action log not found");
   validateEligible(log);
   const snapshot = parseSnapshot(log.beforeState);
 
-  const current = await invoices.getById(log.targetId);
+  const current = await ds.invoices.getById(log.targetId);
   if (!current) throw new UndoInvoiceMissingError();
   if (current.version !== log.versionAtExecution) throw new UndoConcurrentChangeError();
 
@@ -224,7 +226,7 @@ export async function undoInvoiceUpdate(
   }
 
   if (updatedItem.accountId !== undefined) {
-    const account = await accounts.getById(snapshot.accountId);
+    const account = await ds.accounts.getById(snapshot.accountId);
     if (!account) throw new UndoAccountMissingError();
   }
 
@@ -232,30 +234,35 @@ export async function undoInvoiceUpdate(
   updatedItem.GSI3SK = `UPDATED#${inverseIso(restoredAt)}#NUM#${current.invoiceNumber}`;
 
   try {
-    await runTransaction([
-      {
-        Put: {
-          Item: updatedItem as ActionLogItem & Record<string, unknown>,
-          ConditionExpression: "attribute_exists(PK) AND #v = :expectedVersion",
-          ExpressionAttributeNames: { "#v": "version" },
-          ExpressionAttributeValues: { ":expectedVersion": current.version },
-        },
-      },
-      {
-        Update: {
-          Key: { PK: log.PK, SK: log.SK },
-          UpdateExpression: "SET #st = :status, #ra = :revertedAt",
-          ExpressionAttributeNames: {
-            "#st": "status",
-            "#ra": "revertedAt",
-          },
-          ExpressionAttributeValues: {
-            ":status": "REVERTED",
-            ":revertedAt": restoredAtIso,
+    if (ds.source === "dynamo") {
+      await runTransaction([
+        {
+          Put: {
+            Item: updatedItem as ActionLogItem & Record<string, unknown>,
+            ConditionExpression: "attribute_exists(PK) AND #v = :expectedVersion",
+            ExpressionAttributeNames: { "#v": "version" },
+            ExpressionAttributeValues: { ":expectedVersion": current.version },
           },
         },
-      },
-    ]);
+        {
+          Update: {
+            Key: { PK: log.PK, SK: log.SK },
+            UpdateExpression: "SET #st = :status, #ra = :revertedAt",
+            ExpressionAttributeNames: {
+              "#st": "status",
+              "#ra": "revertedAt",
+            },
+            ExpressionAttributeValues: {
+              ":status": "REVERTED",
+              ":revertedAt": restoredAtIso,
+            },
+          },
+        },
+      ]);
+    } else {
+      await ds.invoices.updateById(current.id, current.version, updatedItem);
+      await ds.actionLogs.markReverted(log.id, restoredAt);
+    }
   } catch (error) {
     if (isUndoConflict(error)) throw new UndoConcurrentChangeError();
     throw toAppError(error);

@@ -1,3 +1,4 @@
+import { dynamoDataSource } from "@/lib/data-source";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   createInvoiceWithLog,
@@ -29,7 +30,7 @@ async function getNorthstar(): Promise<{ id: string; name: string }> {
 describe("createInvoiceWithLog", () => {
   it("creates the first post-seed invoice as INV-2026-1055 with version 1", async () => {
     const account = await getNorthstar();
-    const result = await createInvoiceWithLog({
+    const result = await createInvoiceWithLog(dynamoDataSource, {
       command:
         "Create an invoice for Northstar Labs for $8,500 due August 15 for onboarding support.",
       accountId: account.id,
@@ -74,7 +75,7 @@ describe("createInvoiceWithLog", () => {
 
   it("allocates successive numbers deterministically and writes an ActionLog per create", async () => {
     const account = await getNorthstar();
-    const first = await createInvoiceWithLog({
+    const first = await createInvoiceWithLog(dynamoDataSource, {
       command: "First create",
       accountId: account.id,
       amountCents: 100000,
@@ -83,7 +84,7 @@ describe("createInvoiceWithLog", () => {
       dueAt: "2026-08-15",
       description: "First",
     });
-    const second = await createInvoiceWithLog({
+    const second = await createInvoiceWithLog(dynamoDataSource, {
       command: "Second create",
       accountId: account.id,
       amountCents: 200000,
@@ -95,14 +96,14 @@ describe("createInvoiceWithLog", () => {
 
     expect(first.invoice.invoiceNumber).toBe("INV-2026-1055");
     expect(second.invoice.invoiceNumber).toBe("INV-2026-1056");
-    await expect(getNextInvoiceNumber()).resolves.toBe("INV-2026-1057");
+    await expect(getNextInvoiceNumber(dynamoDataSource)).resolves.toBe("INV-2026-1057");
     await expect(testData.actionLogs.countAll()).resolves.toBe(2);
   });
 
   it("rolls back the create when the account is missing", async () => {
     const before = (await testData.invoices.listAll()).length;
     await expect(
-      createInvoiceWithLog({
+      createInvoiceWithLog(dynamoDataSource, {
         command: "Missing account",
         accountId: "missing-account",
         amountCents: 100000,
@@ -122,7 +123,7 @@ describe("createInvoiceWithLog", () => {
     const beforeLogs = await testData.actionLogs.countAll();
 
     await expect(
-      createInvoiceWithLog({
+      createInvoiceWithLog(dynamoDataSource, {
         command: "Atomic rollback probe",
         accountId: account.id,
         amountCents: 100000,
@@ -141,7 +142,7 @@ describe("createInvoiceWithLog", () => {
     const account = await getNorthstar();
     const before = (await testData.invoices.listAll()).length;
     await expect(
-      createInvoiceWithLog({
+      createInvoiceWithLog(dynamoDataSource, {
         command: "Bad date order",
         accountId: account.id,
         amountCents: 100000,
@@ -173,7 +174,7 @@ describe("createInvoiceWithLog", () => {
       }),
     );
 
-    const result = await createInvoiceWithLog({
+    const result = await createInvoiceWithLog(dynamoDataSource, {
       command: "Create after pre-seeded invoice",
       accountId: account.id,
       amountCents: 100000,
@@ -207,6 +208,7 @@ describe("createInvoiceWithLog", () => {
     );
     const sequence: string[] = ["INV-2026-1055", "INV-2026-1056"];
     const result = await createInvoiceWithLog(
+      dynamoDataSource,
       {
         command: "Create with collision retry",
         accountId: account.id,
@@ -254,6 +256,7 @@ describe("createInvoiceWithLog", () => {
     const before = (await testData.invoices.listAll()).length;
     await expect(
       createInvoiceWithLog(
+        dynamoDataSource,
         {
           command: "Always collision",
           accountId: account.id,

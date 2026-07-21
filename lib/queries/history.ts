@@ -1,11 +1,10 @@
-import { actionLogs as actionLogsRepo } from "@/lib/dynamo";
+import type { DataSource } from "@/lib/data-source";
 import { SNAPSHOT_SCHEMA_VERSION } from "@/lib/snapshots/schema";
 import { z } from "zod";
 import { dateOnlySchema } from "@/lib/date-only";
 import type { ActionLogItem } from "@/lib/dynamo/entities";
 
 export type ActionLogStatus = "EXECUTED" | "REVERTED" | "REVERT_BLOCKED" | "FAILED";
-
 export type ActionLogActionType = "CREATE_INVOICE" | "UPDATE_INVOICE" | "DELETE_INVOICE";
 
 export interface InvoiceActionDiff {
@@ -77,28 +76,32 @@ export interface ListActionLogsOptions {
 }
 
 export async function listActionLogs(
+  ds: DataSource,
   options: ListActionLogsOptions = {},
 ): Promise<ActionLogListEntry[]> {
   const filter = options.filter ?? "all";
   let logs: ActionLogItem[];
   if (filter === "executed") {
-    logs = await actionLogsRepo.list({ status: "EXECUTED", take: options.take });
+    logs = await ds.actionLogs.list({ status: "EXECUTED", take: options.take });
   } else if (filter === "reverted") {
-    logs = await actionLogsRepo.list({ status: "REVERTED", take: options.take });
+    logs = await ds.actionLogs.list({ status: "REVERTED", take: options.take });
   } else if (filter === "review") {
-    logs = await actionLogsRepo.list({ status: "REVERT_BLOCKED", take: options.take });
+    logs = await ds.actionLogs.list({ status: "REVERT_BLOCKED", take: options.take });
   } else {
-    logs = await actionLogsRepo.list({ take: options.take });
+    logs = await ds.actionLogs.list({ take: options.take });
   }
   return logs.map(toListEntry);
 }
 
-export async function countActionLogs(): Promise<number> {
-  return actionLogsRepo.countAll();
+export async function countActionLogs(ds: DataSource): Promise<number> {
+  return ds.actionLogs.countAll();
 }
 
-export async function getActionLogById(id: string): Promise<ActionLogListEntry | null> {
-  const log = await actionLogsRepo.getById(id);
+export async function getActionLogById(
+  ds: DataSource,
+  id: string,
+): Promise<ActionLogListEntry | null> {
+  const log = await ds.actionLogs.getById(id);
   return log ? toListEntry(log) : null;
 }
 

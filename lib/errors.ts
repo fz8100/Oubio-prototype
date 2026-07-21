@@ -32,6 +32,7 @@ export type ErrorCode =
   | "UNSUPPORTED"
   | "PLANNER_INVALID"
   | "INVOICE_NUMBER_COLLISION"
+  | "NO_SESSION"
   | "STALE_SESSION"
   | "UNDO_COMPLETED"
   | "RECORD_DELETED"
@@ -49,6 +50,7 @@ const HTTP_STATUS_BY_CODE: Record<ErrorCode, number> = {
   UNSUPPORTED: 422,
   PLANNER_INVALID: 422,
   INVOICE_NUMBER_COLLISION: 409,
+  NO_SESSION: 401,
   STALE_SESSION: 410,
   UNDO_COMPLETED: 409,
   RECORD_DELETED: 410,
@@ -77,6 +79,8 @@ function safeMessage(code: ErrorCode): string {
       return t("errors.plannerInvalid");
     case "INVOICE_NUMBER_COLLISION":
       return t("errors.createInvoiceNumberCollision");
+    case "NO_SESSION":
+      return "No active session. Please start a demo from the home page.";
     case "STALE_SESSION":
       return t("errors.staleSession");
     case "UNDO_COMPLETED":

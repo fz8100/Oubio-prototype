@@ -1,3 +1,4 @@
+import { dynamoDataSource } from "@/lib/data-source";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   undoInvoiceUpdate,
@@ -29,11 +30,11 @@ async function getFirstAccountId(): Promise<string> {
 
 describe("undoLast", () => {
   it("returns null when no eligible actions exist", async () => {
-    expect(await undoLast({})).toBeNull();
+    expect(await undoLast(dynamoDataSource, {})).toBeNull();
   });
 
   it("selects newest EXECUTED undoAvailable log matching entity/action type", async () => {
-    await createInvoiceWithLog({
+    await createInvoiceWithLog(dynamoDataSource, {
       command: "Create invoice",
       accountId: await getFirstAccountId(),
       amountCents: 100000,
@@ -44,13 +45,13 @@ describe("undoLast", () => {
     });
     const inv = await testData.invoices.findByNumber("INV-2026-1055");
     if (!inv) throw new Error("Expected first created invoice");
-    await updateInvoiceWithLog({
+    await updateInvoiceWithLog(dynamoDataSource, {
       command: "Update",
       invoiceNumber: inv.invoiceNumber,
       changes: { status: "Paid" },
     });
 
-    const result = await undoLast({
+    const result = await undoLast(dynamoDataSource, {
       entityType: "Invoice",
       actionType: "UPDATE_INVOICE",
     });
@@ -59,7 +60,7 @@ describe("undoLast", () => {
   });
 
   it("does not select CREATE when filtering for UPDATE only", async () => {
-    await createInvoiceWithLog({
+    await createInvoiceWithLog(dynamoDataSource, {
       command: "Create",
       accountId: await getFirstAccountId(),
       amountCents: 50000,
@@ -69,12 +70,15 @@ describe("undoLast", () => {
       description: "Test",
     });
     expect(
-      await undoLast({ entityType: "Invoice", actionType: "UPDATE_INVOICE" }),
+      await undoLast(dynamoDataSource, {
+        entityType: "Invoice",
+        actionType: "UPDATE_INVOICE",
+      }),
     ).toBeNull();
   });
 
   it("excludes REVERTED and non-undoAvailable actions", async () => {
-    const create = await createInvoiceWithLog({
+    const create = await createInvoiceWithLog(dynamoDataSource, {
       command: "Create",
       accountId: await getFirstAccountId(),
       amountCents: 30000,
@@ -83,8 +87,8 @@ describe("undoLast", () => {
       dueAt: "2026-08-01",
       description: "Test",
     });
-    await undoInvoiceCreate({ actionLogId: create.actionLogId });
-    expect(await undoLast({})).toBeNull();
+    await undoInvoiceCreate(dynamoDataSource, { actionLogId: create.actionLogId });
+    expect(await undoLast(dynamoDataSource, {})).toBeNull();
   });
 });
 
@@ -95,7 +99,7 @@ describe("undoInvoiceUpdate", () => {
     expect(invoice.status).toBe("Pending");
     expect(invoice.version).toBe(1);
 
-    const update = await updateInvoiceWithLog({
+    const update = await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
@@ -103,7 +107,7 @@ describe("undoInvoiceUpdate", () => {
     expect(update.invoice.status).toBe("Paid");
     expect(update.invoice.version).toBe(2);
 
-    const result = await undoInvoiceUpdate({
+    const result = await undoInvoiceUpdate(dynamoDataSource, {
       actionLogId: update.actionLogId,
     });
     expect(result).toMatchObject({ operation: "UPDATE", restoredVersion: 3 });
@@ -120,7 +124,7 @@ describe("undoInvoiceUpdate", () => {
   });
 
   it("blocks undo when invoice was modified after the action", async () => {
-    const update = await updateInvoiceWithLog({
+    const update = await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
@@ -131,7 +135,7 @@ describe("undoInvoiceUpdate", () => {
     });
 
     await expect(
-      undoInvoiceUpdate({ actionLogId: update.actionLogId }),
+      undoInvoiceUpdate(dynamoDataSource, { actionLogId: update.actionLogId }),
     ).rejects.toBeInstanceOf(UndoConcurrentChangeError);
 
     const log = await testData.actionLogs.getById(update.actionLogId);
@@ -141,19 +145,19 @@ describe("undoInvoiceUpdate", () => {
 
   it("throws UndoNotEligibleError for non-existent action log", async () => {
     await expect(
-      undoInvoiceUpdate({ actionLogId: "nonexistent" }),
+      undoInvoiceUpdate(dynamoDataSource, { actionLogId: "nonexistent" }),
     ).rejects.toBeInstanceOf(UndoNotEligibleError);
   });
 
   it("duplicate undo fails with UndoNotEligibleError", async () => {
-    const update = await updateInvoiceWithLog({
+    const update = await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
     });
-    await undoInvoiceUpdate({ actionLogId: update.actionLogId });
+    await undoInvoiceUpdate(dynamoDataSource, { actionLogId: update.actionLogId });
     await expect(
-      undoInvoiceUpdate({ actionLogId: update.actionLogId }),
+      undoInvoiceUpdate(dynamoDataSource, { actionLogId: update.actionLogId }),
     ).rejects.toBeInstanceOf(UndoNotEligibleError);
   });
 
@@ -162,7 +166,7 @@ describe("undoInvoiceUpdate", () => {
     if (!inv) throw new Error("Expected INV-2026-1046 in fixture");
     expect(inv.status).toBe("Paid");
 
-    const update = await updateInvoiceWithLog({
+    const update = await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark INV-2026-1046 as paid.",
       invoiceNumber: "INV-2026-1046",
       changes: { status: "Paid" },
@@ -170,14 +174,14 @@ describe("undoInvoiceUpdate", () => {
     expect(update.noChange).toBe(true);
 
     await expect(
-      undoInvoiceUpdate({ actionLogId: update.actionLogId }),
+      undoInvoiceUpdate(dynamoDataSource, { actionLogId: update.actionLogId }),
     ).rejects.toBeInstanceOf(UndoNotEligibleError);
   });
 });
 
 describe("undoInvoiceCreate", () => {
   it("deletes created invoice and marks log REVERTED in one transaction", async () => {
-    const create = await createInvoiceWithLog({
+    const create = await createInvoiceWithLog(dynamoDataSource, {
       command: "Create test invoice",
       accountId: await getFirstAccountId(),
       amountCents: 750000,
@@ -187,7 +191,7 @@ describe("undoInvoiceCreate", () => {
       description: "Test create undo",
     });
 
-    const result = await undoInvoiceCreate({
+    const result = await undoInvoiceCreate(dynamoDataSource, {
       actionLogId: create.actionLogId,
     });
     expect(result.operation).toBe("CREATE");
@@ -200,7 +204,7 @@ describe("undoInvoiceCreate", () => {
   });
 
   it("blocks undo when invoice was edited after creation", async () => {
-    const create = await createInvoiceWithLog({
+    const create = await createInvoiceWithLog(dynamoDataSource, {
       command: "Create",
       accountId: await getFirstAccountId(),
       amountCents: 500000,
@@ -215,27 +219,27 @@ describe("undoInvoiceCreate", () => {
     });
 
     await expect(
-      undoInvoiceCreate({ actionLogId: create.actionLogId }),
+      undoInvoiceCreate(dynamoDataSource, { actionLogId: create.actionLogId }),
     ).rejects.toBeInstanceOf(UndoConcurrentChangeError);
 
     expect(await testData.invoices.getById(create.invoice.id)).not.toBeNull();
   });
 
   it("throws UndoNotEligibleError for non-create action type", async () => {
-    const update = await updateInvoiceWithLog({
+    const update = await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
     });
     await expect(
-      undoInvoiceCreate({ actionLogId: update.actionLogId }),
+      undoInvoiceCreate(dynamoDataSource, { actionLogId: update.actionLogId }),
     ).rejects.toBeInstanceOf(UndoNotEligibleError);
   });
 });
 
 describe("undo transaction boundaries", () => {
   it("rolls back entirely on malformed snapshot", async () => {
-    const update = await updateInvoiceWithLog({
+    const update = await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
@@ -246,7 +250,7 @@ describe("undo transaction boundaries", () => {
     });
 
     await expect(
-      undoInvoiceUpdate({ actionLogId: update.actionLogId }),
+      undoInvoiceUpdate(dynamoDataSource, { actionLogId: update.actionLogId }),
     ).rejects.toThrow();
 
     const log = await testData.actionLogs.getById(update.actionLogId);

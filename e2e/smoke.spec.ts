@@ -8,6 +8,8 @@ test("renders the localized foundation smoke page", async ({ page }) => {
 
   await expect(page).toHaveTitle(/Oubio/);
   await expect(page.getByRole("heading", { name: "Oubio" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Overview" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Oubio Workspace" })).toBeEnabled();
+  const cta = page.getByRole("button", { name: /^Start Demo$/ });
+  await expect(cta).toBeEnabled();
+  await expect(page.getByRole("button", { name: /Overview/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Oubio Workspace/ })).toHaveCount(0);
 });

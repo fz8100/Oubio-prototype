@@ -1,4 +1,4 @@
-import { invoices as invoicesRepo } from "@/lib/dynamo";
+import type { DataSource } from "@/lib/data-source";
 
 /**
  * Derives the next invoice number after the seeded fixture.
@@ -8,8 +8,8 @@ import { invoices as invoicesRepo } from "@/lib/dynamo";
  * on auto-increment, because invoiceNumber is a semantic string field,
  * not an auto-column.
  */
-export async function getNextInvoiceNumber(): Promise<string> {
-  const highest = await invoicesRepo.highestInvoiceNumber();
+export async function getNextInvoiceNumber(ds: DataSource): Promise<string> {
+  const highest = await ds.invoices.highestInvoiceNumber();
   if (!highest) {
     return "INV-2026-1055";
   }

@@ -1,3 +1,4 @@
+import { dynamoDataSource } from "@/lib/data-source";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   hasInvoiceChanges,
@@ -43,7 +44,7 @@ describe("updateInvoiceWithLog", () => {
     expect(before.status).toBe("Pending");
     expect(before.version).toBe(1);
 
-    const result = await updateInvoiceWithLog({
+    const result = await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
@@ -88,7 +89,7 @@ describe("updateInvoiceWithLog", () => {
 
   it("rejects not-found invoice numbers", async () => {
     await expect(
-      updateInvoiceWithLog({
+      updateInvoiceWithLog(dynamoDataSource, {
         command: "Mark invoice INV-2099-0001 as paid.",
         invoiceNumber: "INV-2099-0001",
         changes: { status: "Paid" },
@@ -101,7 +102,7 @@ describe("updateInvoiceWithLog", () => {
     const invoice = await testData.invoices.findByNumber("INV-2026-1046");
     if (!invoice) throw new Error("Expected INV-2026-1046 in fixture");
     expect(invoice.status).toBe("Paid");
-    const result = await updateInvoiceWithLog({
+    const result = await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark invoice INV-2026-1046 as paid.",
       invoiceNumber: "INV-2026-1046",
       changes: { status: "Paid" },
@@ -116,7 +117,7 @@ describe("updateInvoiceWithLog", () => {
 
   it("rejects empty change sets at the service boundary", async () => {
     await expect(
-      updateInvoiceWithLog({
+      updateInvoiceWithLog(dynamoDataSource, {
         command: "noop",
         invoiceNumber: "INV-2026-1047",
         changes: {},
@@ -129,7 +130,7 @@ describe("updateInvoiceWithLog", () => {
     if (!before) throw new Error("Expected INV-2026-1047 in fixture");
     const beforeLogs = await testData.actionLogs.countAll();
 
-    const result = await updateInvoiceWithLog({
+    const result = await updateInvoiceWithLog(dynamoDataSource, {
       command: "Roll back test",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
@@ -145,7 +146,7 @@ describe("updateInvoiceWithLog", () => {
 
   it("writes a new ActionLog row per call without leaking old snapshots", async () => {
     const before = await testData.actionLogs.countAll();
-    await updateInvoiceWithLog({
+    await updateInvoiceWithLog(dynamoDataSource, {
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
@@ -154,7 +155,7 @@ describe("updateInvoiceWithLog", () => {
   });
 
   it("updates amount, due date and description with a single diff", async () => {
-    const result = await updateInvoiceWithLog({
+    const result = await updateInvoiceWithLog(dynamoDataSource, {
       command: "Edit INV-2026-1047",
       invoiceNumber: "INV-2026-1047",
       changes: {

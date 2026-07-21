@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 
-import { accounts, invoices } from "../lib/dynamo";
+import { dynamoDataSource } from "../lib/data-source";
 import { getDashboardMetrics } from "../lib/queries/dashboard";
 import { ACCOUNTS, INVOICES } from "../lib/dynamo/seed-data";
 import { getNextInvoiceNumber } from "../lib/services/invoice-numbering";
@@ -11,8 +11,8 @@ async function verify() {
     process.env.DEMO_MODE = "true";
     process.env.DEMO_NOW = "2026-07-18T12:00:00.000Z";
 
-    const allAccounts = await accounts.listAll();
-    const allInvoices = await invoices.listAll();
+    const allAccounts = await dynamoDataSource.accounts.listAll();
+    const allInvoices = await dynamoDataSource.invoices.listAll();
     const accountCount = allAccounts.length;
     const invoiceCount = allInvoices.length;
     const actionLogCount = 0;
@@ -28,7 +28,7 @@ async function verify() {
       errors.push(`Expected 0 pending actions, got ${pendingActionCount}`);
 
     for (const expected of ACCOUNTS) {
-      const actual = await accounts.findByName(expected.name);
+      const actual = await dynamoDataSource.accounts.findByName(expected.name);
       if (!actual) {
         errors.push(`Account "${expected.name}" not found`);
         continue;
@@ -66,7 +66,7 @@ async function verify() {
     }
 
     for (const expected of INVOICES) {
-      const actual = await invoices.findByNumber(expected.invoiceNumber);
+      const actual = await dynamoDataSource.invoices.findByNumber(expected.invoiceNumber);
       if (!actual) {
         errors.push(`Invoice ${expected.invoiceNumber} not found`);
         continue;
@@ -97,7 +97,7 @@ async function verify() {
         errors.push(
           `${expected.invoiceNumber}: version expected 1, got ${actual.version}`,
         );
-      const linkedAccount = await accounts.getById(actual.accountId);
+      const linkedAccount = await dynamoDataSource.accounts.getById(actual.accountId);
       if (!linkedAccount)
         errors.push(`${expected.invoiceNumber}: account relation not found`);
       else if (linkedAccount.name !== expected.accountName)
@@ -106,11 +106,11 @@ async function verify() {
         );
     }
 
-    const nextNum = await getNextInvoiceNumber();
+    const nextNum = await getNextInvoiceNumber(dynamoDataSource);
     if (nextNum !== "INV-2026-1055")
       errors.push(`Next invoice number: expected INV-2026-1055, got ${nextNum}`);
 
-    const metrics = await getDashboardMetrics();
+    const metrics = await getDashboardMetrics(dynamoDataSource);
 
     if (metrics.activeMrrCents !== 5830000)
       errors.push(`Active MRR: expected 5830000, got ${metrics.activeMrrCents}`);

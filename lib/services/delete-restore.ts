@@ -1,4 +1,4 @@
-import { actionLogs, invoices, accounts } from "@/lib/dynamo";
+import type { DataSource } from "@/lib/data-source";
 import { utcMidnightFromDateOnly } from "@/lib/dates";
 import {
   UndoNotEligibleError,
@@ -61,22 +61,23 @@ export interface RestoreDeletedInvoiceOptions {
 }
 
 export async function restoreDeletedInvoice(
+  ds: DataSource,
   options: RestoreDeletedInvoiceOptions,
 ): Promise<UndoResult> {
-  const log = await actionLogs.getById(options.actionLogId);
+  const log = await ds.actionLogs.getById(options.actionLogId);
   if (!log) throw new UndoNotEligibleError("Action log not found");
   validateEligible(log);
   if (log.actionType !== "DELETE_INVOICE")
     throw new UndoNotEligibleError("Not a delete action");
   const snapshot = parseSnapshot(log.beforeState);
 
-  const existingById = await invoices.getById(log.targetId);
+  const existingById = await ds.invoices.getById(log.targetId);
   if (existingById) throw new UndoNotEligibleError("Record with same ID already exists");
-  const existingByNumber = await invoices.findByNumber(snapshot.invoiceNumber ?? "");
+  const existingByNumber = await ds.invoices.findByNumber(snapshot.invoiceNumber ?? "");
   if (existingByNumber)
     throw new UndoNotEligibleError("Invoice with same number already exists");
 
-  const account = await accounts.getById(snapshot.accountId);
+  const account = await ds.accounts.getById(snapshot.accountId);
   if (!account) throw new UndoAccountMissingError();
 
   const restoredVersion = (log.versionAtExecution ?? 0) + 1;
@@ -95,8 +96,8 @@ export async function restoreDeletedInvoice(
     updatedAt: now,
   });
 
-  await invoices.create(restoredItem);
-  await actionLogs.markReverted(log.id, now);
+  await ds.invoices.create(restoredItem);
+  await ds.actionLogs.markReverted(log.id, now);
 
   return {
     actionLogId: log.id,
