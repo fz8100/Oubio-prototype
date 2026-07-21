@@ -20,10 +20,7 @@ const envSchema = z
     DEMO_MODE: booleanStringSchema.default("true"),
     FOUNDER_SANDBOX: booleanStringSchema.default("false"),
     DEMO_NOW: z.string().datetime({ offset: true }).default(DEFAULT_DEMO_NOW),
-    PLANNER_PROVIDER: optionalNonEmptyString,
-    PLANNER_MODEL: optionalNonEmptyString,
     PLANNER_API_KEY: optionalNonEmptyString,
-    PLANNER_API_STYLE: z.enum(["openai", "anthropic"]).default("openai").optional(),
     DEMO_RESET_TOKEN: optionalNonEmptyString,
   })
   .refine(

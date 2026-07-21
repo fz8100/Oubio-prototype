@@ -37,12 +37,7 @@ export async function planRequest(
     const deterministic = parseDemoCommand(input);
     // If deterministic parser matched something (even UNKNOWN for out-of-scope),
     // return it directly. UNKNOWN from parser means truly unrecognized.
-    if (
-      deterministic.intent !== "UNKNOWN" ||
-      !env.PLANNER_PROVIDER ||
-      !env.PLANNER_MODEL ||
-      !env.PLANNER_API_KEY
-    ) {
+    if (deterministic.intent !== "UNKNOWN" || !env.PLANNER_API_KEY) {
       return deterministic;
     }
     // Only fall through to LLM if deterministic returned UNKNOWN AND a provider is configured

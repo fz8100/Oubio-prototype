@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { callProviderPlanner } from "@/lib/planner/provider";
 import { parseEnv } from "@/lib/env";
+import { PLANNER_PROVIDER_URL, PLANNER_MODEL } from "@/lib/planner/config";
 
 const configuredEnv = parseEnv({
   AWS_REGION: "us-east-1",
@@ -8,8 +9,6 @@ const configuredEnv = parseEnv({
   DEMO_MODE: "false",
   FOUNDER_SANDBOX: "false",
   DEMO_NOW: "2026-07-18T12:00:00.000Z",
-  PLANNER_PROVIDER: "openai",
-  PLANNER_MODEL: "test-model",
   PLANNER_API_KEY: "test-key",
 });
 
@@ -35,7 +34,7 @@ function mockToolCallResponse(args: Record<string, unknown>) {
 }
 
 describe("provider planner", () => {
-  it("returns UNKNOWN when no provider is configured", async () => {
+  it("returns UNKNOWN when no API key is configured", async () => {
     const env = parseEnv({
       AWS_REGION: "us-east-1",
       DYNAMODB_TABLE_NAME: "oubio-demo",
@@ -49,24 +48,7 @@ describe("provider planner", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("returns UNKNOWN for unsupported provider type", async () => {
-    const env = parseEnv({
-      AWS_REGION: "us-east-1",
-      DYNAMODB_TABLE_NAME: "oubio-demo",
-      DEMO_MODE: "false",
-      FOUNDER_SANDBOX: "false",
-      DEMO_NOW: "2026-07-18T12:00:00.000Z",
-      PLANNER_PROVIDER: "unsupported",
-      PLANNER_MODEL: "test",
-      PLANNER_API_KEY: "test",
-    });
-    const fetchImpl = vi.fn<typeof fetch>();
-    const result = await callProviderPlanner("test", env, fetchImpl);
-    expect(result.intent).toBe("UNKNOWN");
-    expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it("calls OpenAI-compatible endpoint and parses tool call response", async () => {
+  it("calls the hardcoded DeepSeek endpoint and parses tool call response", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       mockToolCallResponse({
         intent: "QUERY_INVOICES",
@@ -86,6 +68,16 @@ describe("provider planner", () => {
     expect(result.operation).toBe("list_invoices");
     expect(result.presentationKey).toBe("invoice_status_summary");
     expect(fetchImpl).toHaveBeenCalledOnce();
+
+    const callArgs = fetchImpl.mock.calls[0];
+    if (!callArgs) throw new Error("Expected fetch to be called");
+    const expectedUrl = `${PLANNER_PROVIDER_URL.replace(/\/$/, "")}/v1/chat/completions`;
+    expect(callArgs[0]).toBe(expectedUrl);
+    const init = callArgs[1] as RequestInit;
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(body["model"]).toBe(PLANNER_MODEL);
+    const headers = init.headers as Record<string, string>;
+    expect(headers["Authorization"]).toBe("Bearer test-key");
   });
 
   it("repairs presentationKey mismatch", async () => {
@@ -143,50 +135,5 @@ describe("provider planner", () => {
 
     const result = await callProviderPlanner("test", configuredEnv, fetchImpl);
     expect(result.intent).toBe("UNKNOWN");
-  });
-
-  it("calls Anthropic endpoint with correct headers", async () => {
-    const anthropicEnv = parseEnv({
-      AWS_REGION: "us-east-1",
-      DYNAMODB_TABLE_NAME: "oubio-demo",
-      DEMO_MODE: "false",
-      FOUNDER_SANDBOX: "false",
-      DEMO_NOW: "2026-07-18T12:00:00.000Z",
-      PLANNER_PROVIDER: "anthropic",
-      PLANNER_MODEL: "claude-model",
-      PLANNER_API_KEY: "claude-key",
-      PLANNER_API_STYLE: "anthropic" as const,
-    });
-
-    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          content: [
-            {
-              type: "tool_use",
-              name: "plan_oubio_request",
-              input: {
-                intent: "QUERY_INVOICES",
-                operation: "list_invoices",
-                arguments: {},
-                presentationKey: "invoice_list",
-                humanReadable: "test",
-              },
-            },
-          ],
-        }),
-      ),
-    );
-
-    const result = await callProviderPlanner("test", anthropicEnv, fetchImpl);
-    expect(result.intent).toBe("QUERY_INVOICES");
-    expect(fetchImpl).toHaveBeenCalledOnce();
-    const callArgs = fetchImpl.mock.calls[0];
-    if (!callArgs) throw new Error("Expected fetch to be called");
-    expect(callArgs[0]).toBe("https://api.anthropic.com/v1/messages");
-    expect((callArgs[1] as RequestInit).headers).toMatchObject({
-      "x-api-key": "claude-key",
-      "anthropic-version": "2023-06-01",
-    });
   });
 });

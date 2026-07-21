@@ -8,8 +8,6 @@ const configuredEnv = parseEnv({
   DEMO_MODE: "false",
   FOUNDER_SANDBOX: "false",
   DEMO_NOW: "2026-07-18T12:00:00.000Z",
-  PLANNER_PROVIDER: "openai",
-  PLANNER_MODEL: "planner-model",
   PLANNER_API_KEY: "test-key",
 });
 

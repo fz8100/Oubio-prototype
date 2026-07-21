@@ -2,6 +2,11 @@ import type { Env } from "@/lib/env";
 import { plannerResultSchema, type PlannerResult } from "@/lib/planner/schema";
 import { buildSystemPrompt } from "@/lib/planner/prompt";
 import { PLANNER_TOOL_SCHEMA, PLANNER_TOOL_NAME } from "@/lib/planner/tool-schema";
+import {
+  PLANNER_PROVIDER_URL,
+  PLANNER_MODEL,
+  PLANNER_API_STYLE,
+} from "@/lib/planner/config";
 
 function resolveEndpoint(
   provider: string,
@@ -192,25 +197,24 @@ export async function callProviderPlanner(
   env: Env,
   fetchImpl: typeof fetch,
 ): Promise<PlannerResult> {
-  const { PLANNER_PROVIDER, PLANNER_MODEL, PLANNER_API_KEY, PLANNER_API_STYLE } = env;
-  const apiStyle = PLANNER_API_STYLE ?? "openai";
+  const { PLANNER_API_KEY } = env;
 
-  if (!PLANNER_PROVIDER || !PLANNER_MODEL || !PLANNER_API_KEY) {
+  if (!PLANNER_API_KEY) {
     return unknownPlan("No configured planner could resolve this request.");
   }
 
-  if (!resolveEndpoint(PLANNER_PROVIDER, apiStyle)) {
+  if (!resolveEndpoint(PLANNER_PROVIDER_URL, PLANNER_API_STYLE)) {
     return unknownPlan("The configured planner provider is unsupported.");
   }
 
   try {
     const { url, init } = buildRequest(
-      PLANNER_PROVIDER,
+      PLANNER_PROVIDER_URL,
       PLANNER_MODEL,
       PLANNER_API_KEY,
       request,
       AbortSignal.timeout(15_000),
-      apiStyle,
+      PLANNER_API_STYLE,
     );
 
     const response = await fetchImpl(url, init);
@@ -224,7 +228,7 @@ export async function callProviderPlanner(
     }
 
     const content = extractToolCallFromResponse(
-      apiStyle,
+      PLANNER_API_STYLE,
       envelope as Record<string, unknown>,
     );
     if (!content) {
@@ -243,12 +247,12 @@ export async function callProviderPlanner(
 
     try {
       const repairReq = buildRequest(
-        PLANNER_PROVIDER,
+        PLANNER_PROVIDER_URL,
         PLANNER_MODEL,
         PLANNER_API_KEY,
         `Your previous plan_oubio_request output was invalid: ${validated.error}. Please correct it and return a valid plan for: ${request}`,
         AbortSignal.timeout(15_000),
-        apiStyle,
+        PLANNER_API_STYLE,
       );
       const repairResponse = await fetchImpl(repairReq.url, repairReq.init);
       if (!repairResponse.ok) {
@@ -259,7 +263,7 @@ export async function callProviderPlanner(
         return unknownPlan("The configured planner produced an invalid plan.");
       }
       const repairContent = extractToolCallFromResponse(
-        apiStyle,
+        PLANNER_API_STYLE,
         repairEnvelope as Record<string, unknown>,
       );
       if (!repairContent) {
