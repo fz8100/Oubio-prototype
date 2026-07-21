@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { SESSION_COOKIE_NAME } from "@/lib/cookies/session";
+import { SESSION_COOKIE_NAME, parseSessionCookie } from "@/lib/cookies/session";
 import { t } from "@/locales";
 
 const EXEMPT_PATHS = [
@@ -35,22 +35,6 @@ function readCookieFromHeader(request: NextRequest, name: string): string | null
   return null;
 }
 
-interface EdgeSessionState {
-  expiresAt: string;
-}
-
-/**
- * Access the in-memory session store from globalThis (Edge-compatible).
- * Returns only the fields the middleware needs.
- */
-function getSessionFromEdge(sessionId: string): EdgeSessionState | undefined {
-  const g = globalThis as Record<string, unknown>;
-  const store = g["__oubioSessionStore__"];
-  if (!(store instanceof Map)) return undefined;
-  const value = store.get(sessionId) as EdgeSessionState | undefined;
-  return value;
-}
-
 export function middleware(request: NextRequest): NextResponse {
   const pathname = request.nextUrl.pathname;
 
@@ -59,52 +43,56 @@ export function middleware(request: NextRequest): NextResponse {
     return NextResponse.next();
   }
 
-  const sessionId = readCookieFromHeader(request, SESSION_COOKIE_NAME);
+  const cookieValue = readCookieFromHeader(request, SESSION_COOKIE_NAME);
+  const parsed = parseSessionCookie(cookieValue);
 
-  // No cookie → block the request
-  if (!sessionId) {
-    return blockRequest(request, pathname);
-  }
-
-  // Cookie present but session not in store → block and clear
-  const state = getSessionFromEdge(sessionId);
-  if (!state) {
-    const res = blockRequest(request, pathname);
-    res.headers.set(
-      "set-cookie",
-      `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
-    );
-    return res;
+  // No cookie / malformed / expired → block
+  if (!parsed) {
+    return blockRequest(request, pathname, Boolean(cookieValue));
   }
 
   // Session is valid — refresh the Max-Age and allow
-  const expiresAtMs = new Date(state.expiresAt).getTime();
   const nowMs = Date.now();
-  const maxAge = Math.max(0, Math.floor((expiresAtMs - nowMs) / 1000));
+  const maxAge = Math.max(0, Math.floor((parsed.expiresAt.getTime() - nowMs) / 1000));
   const res = NextResponse.next();
   res.headers.set(
     "set-cookie",
-    `${SESSION_COOKIE_NAME}=${sessionId}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax`,
+    `${SESSION_COOKIE_NAME}=${parsed.sessionId}.${parsed.expiresAt.getTime()}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${
+      request.nextUrl.protocol === "https:" ? "; Secure" : ""
+    }`,
   );
   return res;
 }
 
-function blockRequest(request: NextRequest, pathname: string): NextResponse {
-  const isApi = pathname.startsWith("/api/");
-  if (isApi) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: "NO_SESSION",
-          message: t("errors.noSession"),
+function blockRequest(
+  request: NextRequest,
+  pathname: string,
+  hadMalformedCookie: boolean,
+): NextResponse {
+  const res = (() => {
+    const isApi = pathname.startsWith("/api/");
+    if (isApi) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            code: "NO_SESSION",
+            message: t("errors.noSession"),
+          },
         },
-      },
-      { status: 401 },
+        { status: 401 },
+      );
+    }
+    // HTML route — redirect to home
+    return NextResponse.redirect(new URL("/", request.url));
+  })();
+  if (hadMalformedCookie) {
+    res.headers.set(
+      "set-cookie",
+      `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
     );
   }
-  // HTML route — redirect to home
-  return NextResponse.redirect(new URL("/", request.url));
+  return res;
 }
 
 export const config = {

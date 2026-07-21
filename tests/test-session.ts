@@ -39,7 +39,11 @@ export async function setupTestSession(): Promise<RouteTestContext> {
     state,
     request: (url: string, init?: RequestInit) => {
       const headers = new Headers(init?.headers);
-      headers.set("cookie", `${SESSION_COOKIE_NAME}=${state.id}`);
+      // Cookie expiry is in real wall-clock time (HTTP cookies don't
+      // know about the demo clock). The store's session.expiresAt
+      // is on the demo clock and would be rejected as expired.
+      const expiry = Date.now() + 30 * 60 * 1000;
+      headers.set("cookie", `${SESSION_COOKIE_NAME}=${state.id}.${expiry}`);
       return new NextRequest(url, { ...init, headers } as never);
     },
     evict: () => {

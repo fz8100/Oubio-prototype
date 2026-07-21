@@ -36,17 +36,16 @@ describe("session cookie helpers", () => {
     }
   });
 
-  it("refreshSessionCookie derives Max-Age from expiresAt", () => {
+  it("refreshSessionCookie issues a fresh real-time expiry on every call", () => {
     const res = makeRes();
-    const now = new Date("2026-07-18T12:00:00.000Z");
-    const expiresAt = new Date(now.getTime() + 600_000);
-    refreshSessionCookie(res, "abc", expiresAt, now);
+    refreshSessionCookie(res, "abc", new Date(Date.now() + 30 * 60 * 1000));
     const header = res.headers.get("set-cookie") ?? "";
     const match = header.match(/Max-Age=(\d+)/);
     expect(match).not.toBeNull();
     const value = Number(match![1]);
-    expect(value).toBeGreaterThanOrEqual(599);
-    expect(value).toBeLessThanOrEqual(600);
+    // Real-time cookie is always 1800s (SESSION_MAX_AGE_SECONDS) from now.
+    expect(value).toBeGreaterThanOrEqual(1799);
+    expect(value).toBeLessThanOrEqual(1800);
   });
 
   it("clearSessionCookie produces Max-Age=0", () => {
@@ -55,11 +54,20 @@ describe("session cookie helpers", () => {
     expect(res.headers.get("set-cookie")).toMatch(/Max-Age=0/);
   });
 
-  it("getSessionIdFromRequest reads the cookie", () => {
+  it("getSessionIdFromRequest reads the cookie and strips the expiry", () => {
+    const future = Date.now() + 60_000;
     const req = new NextRequest("http://x/y", {
-      headers: { cookie: `${SESSION_COOKIE_NAME}=xyz` },
+      headers: { cookie: `${SESSION_COOKIE_NAME}=xyz.${future}` },
     });
     expect(getSessionIdFromRequest(req)).toBe("xyz");
+  });
+
+  it("getSessionIdFromRequest returns null for an expired cookie", () => {
+    const past = Date.now() - 1_000;
+    const req = new NextRequest("http://x/y", {
+      headers: { cookie: `${SESSION_COOKIE_NAME}=xyz.${past}` },
+    });
+    expect(getSessionIdFromRequest(req)).toBeNull();
   });
 
   it("getSessionIdFromRequest returns null when missing", () => {

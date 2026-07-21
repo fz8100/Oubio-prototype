@@ -22,6 +22,9 @@ describe("withSession", () => {
 
   it("enters the AsyncLocalStorage context and forwards to the handler", async () => {
     const state = sessionStore.create();
+    // Cookie expiry must be in real wall-clock future (HTTP cookies
+    // don't know about the demo clock). Use real time, not state.expiresAt.
+    const future = Date.now() + 30 * 60 * 1000;
     let seen: unknown = null;
     const handler = async () => {
       const { getDataSource } = await import("@/lib/data-source");
@@ -29,7 +32,7 @@ describe("withSession", () => {
       return NextResponse.json({ ok: true });
     };
     const wrapped = withSession(handler);
-    const res = await wrapped(makeRequest(`oubio_sid=${state.id}`), {
+    const res = await wrapped(makeRequest(`oubio_sid=${state.id}.${future}`), {
       params: Promise.resolve({}),
     });
     expect(res.status).toBe(200);
@@ -44,7 +47,24 @@ describe("withSession", () => {
       return NextResponse.json({ ok: true });
     };
     const wrapped = withSession(handler);
-    const res = await wrapped(makeRequest("oubio_sid=does-not-exist"), {
+    const future = Date.now() + 60_000;
+    const res = await wrapped(makeRequest(`oubio_sid=does-not-exist.${future}`), {
+      params: Promise.resolve({}),
+    });
+    expect(res.status).toBe(401);
+    expect(called).toBe(false);
+  });
+
+  it("returns 401 when the cookie is expired", async () => {
+    const state = sessionStore.create();
+    const past = Date.now() - 1_000;
+    let called = false;
+    const handler = async () => {
+      called = true;
+      return NextResponse.json({ ok: true });
+    };
+    const wrapped = withSession(handler);
+    const res = await wrapped(makeRequest(`oubio_sid=${state.id}.${past}`), {
       params: Promise.resolve({}),
     });
     expect(res.status).toBe(401);

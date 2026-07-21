@@ -39,14 +39,33 @@ describe("middleware", () => {
     expect(res.status).not.toBe(401);
   });
 
-  it("clears the cookie and redirects when the session is evicted", async () => {
-    const s = sessionStore.create();
-    sessionStore.evict(s.id);
+  it("clears the cookie and redirects when the cookie is malformed", async () => {
     const req = new NextRequest("http://x/crm", {
-      headers: { cookie: `oubio_sid=${s.id}` },
+      headers: { cookie: "oubio_sid=not-a-valid-cookie" },
     });
     const res = await middleware(req);
     expect(res.headers.get("location")).toBe("http://x/");
     expect(res.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+  });
+
+  it("clears the cookie and redirects when the cookie is expired", async () => {
+    const past = Date.now() - 1_000;
+    const req = new NextRequest("http://x/crm", {
+      headers: { cookie: `oubio_sid=any-id.${past}` },
+    });
+    const res = await middleware(req);
+    expect(res.headers.get("location")).toBe("http://x/");
+    expect(res.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+  });
+
+  it("allows and refreshes the cookie when the embedded expiry is in the future", async () => {
+    const future = Date.now() + 60_000;
+    const req = new NextRequest("http://x/crm", {
+      headers: { cookie: `oubio_sid=test-id.${future}` },
+    });
+    const res = await middleware(req);
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.headers.get("set-cookie")).toMatch(/oubio_sid=test-id/);
+    expect(res.headers.get("set-cookie")).toMatch(/Max-Age=\d+/);
   });
 });

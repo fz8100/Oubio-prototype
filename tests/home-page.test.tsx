@@ -32,11 +32,11 @@ describe("Landing page", () => {
     expect(cta).toBeEnabled();
   });
 
-  it("shows badges for demo data and session isolation", async () => {
+  it("shows the session isolated badge (demo data badge removed)", async () => {
     const Component = await HomePage();
     render(Component);
-    expect(screen.getByText("Demo data")).toBeInTheDocument();
     expect(screen.getByText("Your session is isolated")).toBeInTheDocument();
+    expect(screen.queryByText("Demo data")).toBeNull();
   });
 
   it("does not show the old Overview or Oubio Workspace controls", async () => {

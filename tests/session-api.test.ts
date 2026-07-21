@@ -59,11 +59,14 @@ describe("session lifecycle", () => {
       method: "POST",
     });
     const start = await startSession(startReq);
-    const sid = (start.headers.get("set-cookie") ?? "").match(/oubio_sid=([^;]+)/)![1]!;
+    const cookieValue = (start.headers.get("set-cookie") ?? "").match(
+      /oubio_sid=([^;]+)/,
+    )![1]!;
+    const sid = cookieValue.split(".")[0]!;
 
     const resetReq = new NextRequest("http://x/api/oubio/session/reset", {
       method: "POST",
-      headers: { cookie: `oubio_sid=${sid}` },
+      headers: { cookie: `oubio_sid=${cookieValue}` },
     });
     const reset = await resetSession(resetReq);
     expect(reset.status).toBe(200);
