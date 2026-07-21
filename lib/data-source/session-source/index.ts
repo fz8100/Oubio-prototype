@@ -45,6 +45,9 @@ export class SessionDataSource implements DataSource {
    */
   async wipe(): Promise<void> {
     const fresh = buildSessionState(new Date());
+    // Preserve identity metadata from the original session
+    const id = this.state.id;
+    const createdAt = this.state.createdAt;
     this.state.accounts = fresh.accounts;
     this.state.invoices = fresh.invoices;
     this.state.actionLogs = fresh.actionLogs;
@@ -53,5 +56,7 @@ export class SessionDataSource implements DataSource {
     this.state.invoiceIdByNumber = fresh.invoiceIdByNumber;
     this.state.invoiceIdsByAccount = fresh.invoiceIdsByAccount;
     this.state.actionLogIdsByTarget = fresh.actionLogIdsByTarget;
+    this.state.id = id;
+    this.state.createdAt = createdAt;
   }
 }

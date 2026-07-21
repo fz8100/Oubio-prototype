@@ -1,11 +1,16 @@
-import {
-  accounts as accountsRepo,
-  invoices as invoicesRepo,
-  actionLogs as actionLogsRepo,
-  pendingActions as pendingActionsRepo,
-  counters as countersRepo,
-} from "@/lib/dynamo";
+import { AccountRepository } from "@/lib/dynamo/repositories/accounts";
+import { InvoiceRepository } from "@/lib/dynamo/repositories/invoices";
+import { ActionLogRepository } from "@/lib/dynamo/repositories/action-logs";
+import { PendingActionRepository } from "@/lib/dynamo/repositories/pending-actions";
+import { CounterRepository } from "@/lib/dynamo/repositories/counters";
 import { seedDatabase } from "@/lib/services/seed-service";
+
+// Singleton repo instances used by DynamoDataSource
+const accountsRepo = new AccountRepository();
+const invoicesRepo = new InvoiceRepository();
+const actionLogsRepo = new ActionLogRepository();
+const pendingActionsRepo = new PendingActionRepository();
+const countersRepo = new CounterRepository();
 import type {
   DataSource,
   AccountRepo,

@@ -68,3 +68,6 @@ function noSessionResponse(): NextResponse {
     { status: 401 },
   );
 }
+
+// Exported for tests only — allows injecting a fixed clock for session touch.
+export const __test_only__ = { withSession };

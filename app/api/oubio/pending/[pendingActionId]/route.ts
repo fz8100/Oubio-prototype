@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ok } from "@/lib/errors";
 import { parseRouteId } from "@/lib/http/request-validation";
-import { pendingActions } from "@/lib/dynamo";
+import { getDataSource } from "@/lib/data-source";
 import { getAppNow } from "@/lib/dates";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
 import {
@@ -18,9 +18,10 @@ export async function GET(
   { params }: { params: Promise<{ pendingActionId: string }> },
 ) {
   try {
+    const ds = getDataSource();
     const pendingActionId = parseRouteId((await params).pendingActionId);
 
-    const pending = await pendingActions.getById(pendingActionId);
+    const pending = await ds.pendingActions.getById(pendingActionId);
 
     if (!pending) {
       return NextResponse.json(ok(composeRecordNotFoundSurface("Pending confirmation")));

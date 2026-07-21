@@ -34,7 +34,8 @@ export async function POST(
     if (error instanceof DeletePendingExpiredError) {
       let entityLabel = "invoice";
       try {
-        const ds = getDataSource(); const pending = await ds.pendingActions.getById(pendingActionId);
+        const ds = getDataSource();
+        const pending = await ds.pendingActions.getById(pendingActionId);
         if (pending) entityLabel = pending.entityLabel;
       } catch {
         // Use default
@@ -44,7 +45,8 @@ export async function POST(
     if (error instanceof DeletePendingAlreadyUsedError) {
       let entityLabel = "invoice";
       try {
-        const ds = getDataSource(); const pending = await ds.pendingActions.getById(pendingActionId);
+        const ds = getDataSource();
+        const pending = await ds.pendingActions.getById(pendingActionId);
         if (pending) entityLabel = pending.entityLabel;
       } catch {
         // Use default
