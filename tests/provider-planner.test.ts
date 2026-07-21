@@ -4,8 +4,6 @@ import { parseEnv } from "@/lib/env";
 import { PLANNER_PROVIDER_URL, PLANNER_MODEL } from "@/lib/planner/config";
 
 const configuredEnv = parseEnv({
-  AWS_REGION: "us-east-1",
-  DYNAMODB_TABLE_NAME: "oubio-demo",
   DEMO_MODE: "false",
   FOUNDER_SANDBOX: "false",
   DEMO_NOW: "2026-07-18T12:00:00.000Z",
@@ -36,8 +34,6 @@ function mockToolCallResponse(args: Record<string, unknown>) {
 describe("provider planner", () => {
   it("returns UNKNOWN when no API key is configured", async () => {
     const env = parseEnv({
-      AWS_REGION: "us-east-1",
-      DYNAMODB_TABLE_NAME: "oubio-demo",
       DEMO_MODE: "false",
       FOUNDER_SANDBOX: "false",
       DEMO_NOW: "2026-07-18T12:00:00.000Z",

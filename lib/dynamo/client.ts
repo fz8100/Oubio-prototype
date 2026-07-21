@@ -1,6 +1,7 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
-import { getAwsRegion, getDynamoTableName, getEnv } from "@/lib/env";
+import { DYNAMO_REGION, DYNAMO_TABLE_NAME } from "./config";
+import { getEnv } from "@/lib/env";
 
 interface DynamoConfig {
   region: string;
@@ -10,7 +11,7 @@ interface DynamoConfig {
 
 function buildConfig(): DynamoConfig {
   const env = getEnv();
-  const config: DynamoConfig = { region: getAwsRegion() };
+  const config: DynamoConfig = { region: DYNAMO_REGION };
   const endpoint = env.DYNAMODB_ENDPOINT;
   if (endpoint) {
     config.endpoint = endpoint;
@@ -33,4 +34,4 @@ export const docClient: DynamoDBDocumentClient = DynamoDBDocumentClient.from(bas
   unmarshallOptions: { wrapNumbers: false },
 });
 
-export const TABLE_NAME: string = getDynamoTableName();
+export const TABLE_NAME: string = DYNAMO_TABLE_NAME;

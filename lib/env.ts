@@ -12,10 +12,8 @@ const optionalNonEmptyString = z.preprocess(
 
 const envSchema = z
   .object({
-    AWS_REGION: z.string().min(1).default("us-east-1"),
     AWS_ACCESS_KEY_ID: optionalNonEmptyString,
     AWS_SECRET_ACCESS_KEY: optionalNonEmptyString,
-    DYNAMODB_TABLE_NAME: z.string().min(1).default("oubio-demo"),
     DYNAMODB_ENDPOINT: optionalNonEmptyString,
     DEMO_MODE: booleanStringSchema.default("true"),
     FOUNDER_SANDBOX: booleanStringSchema.default("false"),
@@ -77,12 +75,4 @@ export function isTestEnv(): boolean {
 
 export function getDemoNow(): Date {
   return new Date(getEnv().DEMO_NOW);
-}
-
-export function getDynamoTableName(): string {
-  return getEnv().DYNAMODB_TABLE_NAME;
-}
-
-export function getAwsRegion(): string {
-  return getEnv().AWS_REGION;
 }

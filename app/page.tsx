@@ -24,7 +24,6 @@ export default async function HomePage() {
           {hasSession ? <ResumeDemoButton /> : <StartDemoButton />}
         </div>
         <div className="mt-4 flex flex-col items-center gap-2">
-          <Badge variant="neutral">{t("demo.demoDataIndicator")}</Badge>
           <Badge variant="info">{t("demo.sessionIsolated")}</Badge>
         </div>
       </Card>

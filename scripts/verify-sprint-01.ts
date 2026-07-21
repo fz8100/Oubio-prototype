@@ -2,19 +2,13 @@
 
 import { spawnSync } from "child_process";
 
-const tableName = "oubio-demo";
-const commandEnvironment = {
-  ...process.env,
-  DYNAMODB_TABLE_NAME: tableName,
-};
-
 try {
   run("demo:reset");
   run("demo:verify");
   run("demo:reset");
   run("demo:verify");
   console.log(
-    `Sprint 01 clean bootstrap and repeat-reset verification passed against ${tableName}.`,
+    "Sprint 01 clean bootstrap and repeat-reset verification passed against oubio-demo.",
   );
 } finally {
   // The demo table is shared with the running application; no teardown needed.
@@ -23,7 +17,7 @@ try {
 function run(script: string): void {
   const result = spawnSync("npm", ["run", script], {
     cwd: process.cwd(),
-    env: commandEnvironment,
+    env: process.env,
     encoding: "utf8",
     shell: process.platform === "win32",
   });

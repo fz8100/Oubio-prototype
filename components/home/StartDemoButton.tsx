@@ -37,9 +37,7 @@ export function StartDemoButton() {
         onClick={handleClick}
         aria-label={t("navigation.startDemo")}
       >
-        <Typography variant="body" as="span" className="text-inherit">
-          {t("navigation.startDemo")}
-        </Typography>
+        {t("navigation.startDemo")}
       </Button>
       {error && (
         <Typography variant="caption" className="text-semantic-red" role="alert">

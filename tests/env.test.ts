@@ -4,8 +4,6 @@ import { parseEnv } from "@/lib/env";
 describe("Environment contract", () => {
   it("uses safe documented defaults", () => {
     const env = parseEnv({});
-    expect(env.AWS_REGION).toBe("us-east-1");
-    expect(env.DYNAMODB_TABLE_NAME).toBe("oubio-demo");
     expect(env.DEMO_MODE).toBe(true);
     expect(env.FOUNDER_SANDBOX).toBe(false);
     expect(env.DEMO_NOW).toBe("2026-07-18T12:00:00.000Z");

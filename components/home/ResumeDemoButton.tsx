@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
-import { Typography } from "@/components/ui/Typography";
 import { t } from "@/locales";
 
 export function ResumeDemoButton() {
@@ -19,9 +18,7 @@ export function ResumeDemoButton() {
       onClick={handleClick}
       aria-label={t("navigation.resumeDemo")}
     >
-      <Typography variant="body" as="span" className="text-inherit">
-        {t("navigation.resumeDemo")}
-      </Typography>
+      {t("navigation.resumeDemo")}
     </Button>
   );
 }

@@ -3,8 +3,6 @@ import { parseEnv } from "@/lib/env";
 import { planRequest } from "@/lib/services/planner";
 
 const configuredEnv = parseEnv({
-  AWS_REGION: "us-east-1",
-  DYNAMODB_TABLE_NAME: "oubio-demo",
   DEMO_MODE: "false",
   FOUNDER_SANDBOX: "false",
   DEMO_NOW: "2026-07-18T12:00:00.000Z",
@@ -82,8 +80,6 @@ describe("shared planning service", () => {
 
   it("uses a deterministic demo recognizer without an API call", async () => {
     const demoEnv = parseEnv({
-      AWS_REGION: "us-east-1",
-      DYNAMODB_TABLE_NAME: "oubio-demo",
       DEMO_MODE: "true",
       FOUNDER_SANDBOX: "false",
       DEMO_NOW: "2026-07-18T12:00:00.000Z",
