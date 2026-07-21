@@ -47,7 +47,7 @@ describe("Canvas reference persistence", () => {
   it("rejects canvas block ids persisted as actionLogId (regression for undo flow)", () => {
     // Fixed block ids like "undo-receipt-block" must never be saved as
     // actionLogId; they would 404 on restore and produce a stale-session
-    // surface. Save and load must return the real Prisma action log id.
+    // surface. Save and load must return the real action log id.
     const storage = createStorage();
     const realActionLogId = "ckl5z8x9y0000abcd1234efgh";
     saveCanvasReference(storage, {

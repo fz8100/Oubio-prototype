@@ -1,4 +1,5 @@
-import { prisma } from "@/lib/db";
+import { accounts as accountsRepo, invoices as invoicesRepo } from "@/lib/dynamo";
+import type { AccountItem, InvoiceItem } from "@/lib/dynamo/entities";
 import { z } from "zod";
 
 export const accountFilterSchema = z
@@ -27,73 +28,79 @@ export interface AccountRow {
   updatedAt: Date;
 }
 
-const sortMap: Record<string, Array<Record<string, "asc" | "desc">>> = {
-  name_asc: [{ name: "asc" }, { id: "asc" }],
-  name_desc: [{ name: "desc" }, { id: "asc" }],
-  mrr_desc: [{ mrrCents: "desc" }, { id: "asc" }],
-  mrr_asc: [{ mrrCents: "asc" }, { id: "asc" }],
-};
+type SortKey = "name_asc" | "name_desc" | "mrr_desc" | "mrr_asc";
+
+function sortAccounts(items: AccountItem[], sortBy: SortKey | undefined): AccountItem[] {
+  const direction = sortBy ?? "name_asc";
+  const sorted = [...items];
+  sorted.sort((left, right) => {
+    let comparison = 0;
+    if (direction === "name_asc" || direction === "name_desc") {
+      comparison = left.name.localeCompare(right.name);
+    } else {
+      comparison = left.mrrCents - right.mrrCents;
+    }
+    const sign = direction === "name_desc" || direction === "mrr_desc" ? -1 : 1;
+    if (comparison !== 0) return comparison * sign;
+    return left.id.localeCompare(right.id);
+  });
+  return sorted;
+}
+
+function filterAccounts(items: AccountItem[], filter: AccountFilter): AccountItem[] {
+  let result = items;
+  if (filter.status) {
+    result = result.filter((acc) => acc.status === filter.status);
+  }
+  if (filter.search) {
+    const needle = filter.search.toLowerCase();
+    result = result.filter(
+      (acc) =>
+        acc.name.toLowerCase().includes(needle) ||
+        acc.contactName.toLowerCase().includes(needle) ||
+        acc.contactEmail.toLowerCase().includes(needle),
+    );
+  }
+  return result;
+}
 
 export async function listAccounts(filter: AccountFilter = {}): Promise<AccountRow[]> {
-  const where: Record<string, unknown> = {};
+  const all = await accountsRepo.listAll();
+  const filtered = filterAccounts(all, filter);
+  const sorted = sortAccounts(filtered, filter.sortBy);
 
-  if (filter.status) {
-    where.status = filter.status;
+  const aggregates = new Map<string, { count: number; amount: number }>();
+  for (const acc of sorted) {
+    const open = await invoicesRepo.listByAccountWithOpenStatus(acc.id);
+    const sum = open.reduce((total, inv) => total + inv.amountCents, 0);
+    aggregates.set(acc.id, { count: open.length, amount: sum });
   }
 
-  if (filter.search) {
-    where.OR = [
-      { name: { contains: filter.search } },
-      { contactName: { contains: filter.search } },
-      { contactEmail: { contains: filter.search } },
-    ];
-  }
-
-  const orderBy = filter.sortBy
-    ? sortMap[filter.sortBy]
-    : [{ name: "asc" as const }, { id: "asc" as const }];
-
-  const accounts = await prisma.account.findMany({
-    where: where as Record<string, unknown>,
-    include: {
-      invoices: {
-        where: { status: { in: ["Pending", "Overdue"] } },
-        select: { amountCents: true },
-      },
-    },
-    orderBy: orderBy as Array<Record<string, "asc" | "desc">>,
+  return sorted.map((acc) => {
+    const agg = aggregates.get(acc.id) ?? { count: 0, amount: 0 };
+    return {
+      id: acc.id,
+      name: acc.name,
+      industry: acc.industry,
+      ownerName: acc.ownerName,
+      status: acc.status,
+      plan: acc.plan,
+      mrrCents: acc.mrrCents,
+      contactName: acc.contactName,
+      contactEmail: acc.contactEmail,
+      version: acc.version,
+      openInvoiceCount: agg.count,
+      openInvoiceAmountCents: agg.amount,
+      updatedAt: new Date(acc.updatedAt),
+    };
   });
-
-  return accounts.map((acc) => ({
-    id: acc.id,
-    name: acc.name,
-    industry: acc.industry,
-    ownerName: acc.ownerName,
-    status: acc.status,
-    plan: acc.plan,
-    mrrCents: acc.mrrCents,
-    contactName: acc.contactName,
-    contactEmail: acc.contactEmail,
-    version: acc.version,
-    openInvoiceCount: acc.invoices.length,
-    openInvoiceAmountCents: acc.invoices.reduce((s, i) => s + i.amountCents, 0),
-    updatedAt: acc.updatedAt,
-  }));
 }
 
 export async function getAccountById(id: string): Promise<AccountRow | null> {
-  const acc = await prisma.account.findUnique({
-    where: { id },
-    include: {
-      invoices: {
-        where: { status: { in: ["Pending", "Overdue"] } },
-        select: { amountCents: true },
-      },
-    },
-  });
-
+  const acc = await accountsRepo.getById(id);
   if (!acc) return null;
-
+  const open = await invoicesRepo.listByAccountWithOpenStatus(acc.id);
+  const openAmount = open.reduce((total, inv) => total + inv.amountCents, 0);
   return {
     id: acc.id,
     name: acc.name,
@@ -105,8 +112,10 @@ export async function getAccountById(id: string): Promise<AccountRow | null> {
     contactName: acc.contactName,
     contactEmail: acc.contactEmail,
     version: acc.version,
-    openInvoiceCount: acc.invoices.length,
-    openInvoiceAmountCents: acc.invoices.reduce((s, i) => s + i.amountCents, 0),
-    updatedAt: acc.updatedAt,
+    openInvoiceCount: open.length,
+    openInvoiceAmountCents: openAmount,
+    updatedAt: new Date(acc.updatedAt),
   };
 }
+
+export type { AccountItem, InvoiceItem };

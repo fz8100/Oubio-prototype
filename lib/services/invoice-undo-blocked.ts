@@ -1,5 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
-import { prisma as defaultPrisma } from "@/lib/db";
+import { actionLogs, invoices, accounts } from "@/lib/dynamo";
 import { invoiceSnapshotSchema, type InvoiceSnapshot } from "@/lib/snapshots/schema";
 import {
   UndoNotEligibleError,
@@ -14,8 +13,6 @@ import type {
   ChangedField,
 } from "@/lib/services/invoice-undo";
 
-// ── Types ──
-
 export type {
   BlockedUndoData,
   ComparisonRow,
@@ -24,10 +21,7 @@ export type {
 
 export interface BlockUndoOptions {
   actionLogId: string;
-  prisma?: PrismaClient;
 }
-
-// ── Helpers ──
 
 function parseSnapshotPermissive(raw: string | null): InvoiceSnapshot {
   if (!raw) throw new UndoSnapshotMalformedError();
@@ -38,13 +32,6 @@ function parseSnapshotPermissive(raw: string | null): InvoiceSnapshot {
   } catch {
     throw new UndoSnapshotMalformedError();
   }
-}
-
-function serializeDateOnly(date: Date): string {
-  const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
 }
 
 function snapshotToComparisonRows(
@@ -64,21 +51,21 @@ function invoiceToComparisonRows(invoice: {
   invoiceNumber: string;
   status: string;
   amountCents: number;
-  dueAt: Date;
+  dueAt: string;
   description: string;
 }): ComparisonRow[] {
   return [
     { label: "Invoice #", value: invoice.invoiceNumber },
     { label: "Status", value: invoice.status },
     { label: "Amount", value: centsDisplay(invoice.amountCents) },
-    { label: "Due date", value: serializeDateOnly(invoice.dueAt) },
+    { label: "Due date", value: invoice.dueAt.slice(0, 10) },
     { label: "Description", value: invoice.description },
   ];
 }
 
 function detectChangedFields(
   afterSnapshot: InvoiceSnapshot,
-  current: { status: string; amountCents: number; dueAt: Date; description: string },
+  current: { status: string; amountCents: number; dueAt: string; description: string },
 ): ChangedField[] {
   const changes: ChangedField[] = [];
   if (afterSnapshot.status !== current.status) {
@@ -95,11 +82,11 @@ function detectChangedFields(
       currentValue: centsDisplay(current.amountCents),
     });
   }
-  if (afterSnapshot.dueAt !== serializeDateOnly(current.dueAt)) {
+  if (afterSnapshot.dueAt !== current.dueAt.slice(0, 10)) {
     changes.push({
       field: "Due date",
       oubioValue: afterSnapshot.dueAt,
-      currentValue: serializeDateOnly(current.dueAt),
+      currentValue: current.dueAt.slice(0, 10),
     });
   }
   if (afterSnapshot.description !== current.description) {
@@ -112,101 +99,73 @@ function detectChangedFields(
   return changes;
 }
 
-// ── Blocked undo functions ──
-
 export async function blockUndoInvoiceUpdate(
   options: BlockUndoOptions,
 ): Promise<BlockedUndoData> {
-  const client = options.prisma ?? defaultPrisma;
-  return client.$transaction(async (tx) => {
-    const log = await tx.actionLog.findUnique({
-      where: { id: options.actionLogId },
-    });
-    if (!log) throw new UndoNotEligibleError("Action log not found");
-    validateEligible(log);
+  const log = await actionLogs.getById(options.actionLogId);
+  if (!log) throw new UndoNotEligibleError("Action log not found");
+  validateEligible(log);
+  const snapshot = parseSnapshotPermissive(log.beforeState);
+  const current = await invoices.getById(log.targetId);
+  if (!current) throw new UndoInvoiceMissingError();
+  const afterSnapshot = log.afterState ? parseSnapshotPermissive(log.afterState) : null;
 
-    const snapshot = parseSnapshotPermissive(log.beforeState);
+  await actionLogs.markBlocked(log.id);
 
-    const current = await tx.invoice.findUnique({
-      where: { id: log.targetId },
-    });
-    if (!current) throw new UndoInvoiceMissingError();
+  const beforeOubio = snapshotToComparisonRows(snapshot, log.entityLabel);
+  const afterOubio = afterSnapshot
+    ? snapshotToComparisonRows(afterSnapshot, log.entityLabel)
+    : beforeOubio;
+  const currentRecord = invoiceToComparisonRows(current);
+  const changedAfterAction = afterSnapshot
+    ? detectChangedFields(afterSnapshot, current)
+    : [];
 
-    const afterSnapshot = log.afterState ? parseSnapshotPermissive(log.afterState) : null;
-
-    // Mark log as REVERT_BLOCKED, no entity mutation
-    await tx.actionLog.update({
-      where: { id: log.id },
-      data: { status: "REVERT_BLOCKED", undoAvailable: false },
-    });
-
-    const beforeOubio = snapshotToComparisonRows(snapshot, log.entityLabel);
-    const afterOubio = afterSnapshot
-      ? snapshotToComparisonRows(afterSnapshot, log.entityLabel)
-      : beforeOubio;
-    const currentRecord = invoiceToComparisonRows(current);
-
-    const changedAfterAction = afterSnapshot
-      ? detectChangedFields(afterSnapshot, current)
-      : [];
-
-    return {
-      actionLogId: log.id,
-      entityType: "Invoice",
-      entityLabel: log.entityLabel,
-      actionTimestamp: log.createdAt.toISOString(),
-      expectedVersion: log.versionAtExecution ?? 0,
-      currentVersion: current.version,
-      comparison: { beforeOubio, afterOubio, currentRecord },
-      changedAfterAction,
-    };
-  });
+  return {
+    actionLogId: log.id,
+    entityType: "Invoice",
+    entityLabel: log.entityLabel,
+    actionTimestamp: log.createdAt,
+    expectedVersion: log.versionAtExecution ?? 0,
+    currentVersion: current.version,
+    comparison: { beforeOubio, afterOubio, currentRecord },
+    changedAfterAction,
+  };
 }
 
 export async function blockUndoInvoiceCreate(
   options: BlockUndoOptions,
 ): Promise<BlockedUndoData> {
-  const client = options.prisma ?? defaultPrisma;
-  return client.$transaction(async (tx) => {
-    const log = await tx.actionLog.findUnique({
-      where: { id: options.actionLogId },
-    });
-    if (!log) throw new UndoNotEligibleError("Action log not found");
-    validateEligible(log);
-    if (log.actionType !== "CREATE_INVOICE")
-      throw new UndoNotEligibleError("Not a create action");
+  const log = await actionLogs.getById(options.actionLogId);
+  if (!log) throw new UndoNotEligibleError("Action log not found");
+  validateEligible(log);
+  if (log.actionType !== "CREATE_INVOICE")
+    throw new UndoNotEligibleError("Not a create action");
+  const snapshot = parseSnapshotPermissive(log.afterState ?? log.beforeState);
 
-    const snapshot = parseSnapshotPermissive(log.afterState ?? log.beforeState);
+  const current = await invoices.getById(log.targetId);
+  if (!current) throw new UndoInvoiceMissingError();
+  await actionLogs.markBlocked(log.id);
 
-    const current = await tx.invoice.findUnique({
-      where: { id: log.targetId },
-    });
-    if (!current) throw new UndoInvoiceMissingError();
+  const beforeOubio: ComparisonRow[] = [
+    { label: "Invoice", value: "—" },
+    { label: "Status", value: "—" },
+    { label: "Amount", value: "—" },
+  ];
+  const afterOubio = snapshotToComparisonRows(snapshot, log.entityLabel);
+  const currentRecord = invoiceToComparisonRows(current);
+  const changedAfterAction = detectChangedFields(snapshot, current);
 
-    await tx.actionLog.update({
-      where: { id: log.id },
-      data: { status: "REVERT_BLOCKED", undoAvailable: false },
-    });
-
-    const beforeOubio: ComparisonRow[] = [
-      { label: "Invoice", value: "—" },
-      { label: "Status", value: "—" },
-      { label: "Amount", value: "—" },
-    ];
-    const afterOubio = snapshotToComparisonRows(snapshot, log.entityLabel);
-    const currentRecord = invoiceToComparisonRows(current);
-
-    const changedAfterAction = detectChangedFields(snapshot, current);
-
-    return {
-      actionLogId: log.id,
-      entityType: "Invoice",
-      entityLabel: log.entityLabel,
-      actionTimestamp: log.createdAt.toISOString(),
-      expectedVersion: log.versionAtExecution ?? 0,
-      currentVersion: current.version,
-      comparison: { beforeOubio, afterOubio, currentRecord },
-      changedAfterAction,
-    };
-  });
+  return {
+    actionLogId: log.id,
+    entityType: "Invoice",
+    entityLabel: log.entityLabel,
+    actionTimestamp: log.createdAt,
+    expectedVersion: log.versionAtExecution ?? 0,
+    currentVersion: current.version,
+    comparison: { beforeOubio, afterOubio, currentRecord },
+    changedAfterAction,
+  };
 }
+
+void accounts;

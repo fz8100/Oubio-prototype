@@ -3,7 +3,8 @@ import { callProviderPlanner } from "@/lib/planner/provider";
 import { parseEnv } from "@/lib/env";
 
 const configuredEnv = parseEnv({
-  DATABASE_URL: "file:./test.db",
+  AWS_REGION: "us-east-1",
+  DYNAMODB_TABLE_NAME: "oubio-demo",
   DEMO_MODE: "false",
   FOUNDER_SANDBOX: "false",
   DEMO_NOW: "2026-07-18T12:00:00.000Z",
@@ -36,7 +37,8 @@ function mockToolCallResponse(args: Record<string, unknown>) {
 describe("provider planner", () => {
   it("returns UNKNOWN when no provider is configured", async () => {
     const env = parseEnv({
-      DATABASE_URL: "file:./test.db",
+      AWS_REGION: "us-east-1",
+      DYNAMODB_TABLE_NAME: "oubio-demo",
       DEMO_MODE: "false",
       FOUNDER_SANDBOX: "false",
       DEMO_NOW: "2026-07-18T12:00:00.000Z",
@@ -49,7 +51,8 @@ describe("provider planner", () => {
 
   it("returns UNKNOWN for unsupported provider type", async () => {
     const env = parseEnv({
-      DATABASE_URL: "file:./test.db",
+      AWS_REGION: "us-east-1",
+      DYNAMODB_TABLE_NAME: "oubio-demo",
       DEMO_MODE: "false",
       FOUNDER_SANDBOX: "false",
       DEMO_NOW: "2026-07-18T12:00:00.000Z",
@@ -144,7 +147,8 @@ describe("provider planner", () => {
 
   it("calls Anthropic endpoint with correct headers", async () => {
     const anthropicEnv = parseEnv({
-      DATABASE_URL: "file:./test.db",
+      AWS_REGION: "us-east-1",
+      DYNAMODB_TABLE_NAME: "oubio-demo",
       DEMO_MODE: "false",
       FOUNDER_SANDBOX: "false",
       DEMO_NOW: "2026-07-18T12:00:00.000Z",

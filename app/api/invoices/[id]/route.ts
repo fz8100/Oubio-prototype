@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { accounts, invoices as invoicesRepo } from "@/lib/dynamo";
 import { getInvoiceById } from "@/lib/queries/invoices";
 import { ok, toHttpError, notFound, validationError } from "@/lib/errors";
 import { z } from "zod";
 import { dateOnlySchema } from "@/lib/date-only";
 import { utcMidnightFromDateOnly } from "@/lib/dates";
 import { parseRouteId } from "@/lib/http/request-validation";
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from "@aws-sdk/client-dynamodb";
+import { isConditionalCheckFailed } from "@/lib/dynamo/errors";
 
 const updateSchema = z
   .object({
@@ -58,10 +63,7 @@ export async function PATCH(
 
     const { expectedVersion, issuedAt, dueAt, ...data } = parsed.data;
 
-    // Verify account exists
-    const account = await prisma.account.findUnique({
-      where: { id: data.accountId },
-    });
+    const account = await accounts.getById(data.accountId);
     if (!account) {
       return NextResponse.json(
         {
@@ -76,29 +78,31 @@ export async function PATCH(
       );
     }
 
-    const result = await prisma.invoice.updateMany({
-      where: { id, version: expectedVersion },
-      data: {
-        ...data,
-        issuedAt: utcMidnightFromDateOnly(issuedAt),
-        dueAt: utcMidnightFromDateOnly(dueAt),
-        version: expectedVersion + 1,
-      },
-    });
-
-    if (result.count !== 1) {
-      return NextResponse.json(
-        {
-          ok: false as const,
-          error: {
-            code: "CONFLICT",
-            message:
-              "This invoice was changed by another action. Please refresh and try again.",
-            recovery: "Refresh the page and re-apply your changes.",
+    try {
+      await invoicesRepo.updateById(id, expectedVersion, {
+        accountId: data.accountId,
+        description: data.description,
+        amountCents: data.amountCents,
+        status: data.status,
+        issuedAt: utcMidnightFromDateOnly(issuedAt).toISOString(),
+        dueAt: utcMidnightFromDateOnly(dueAt).toISOString(),
+      });
+    } catch (error) {
+      if (isInvoiceUpdateConflict(error)) {
+        return NextResponse.json(
+          {
+            ok: false as const,
+            error: {
+              code: "CONFLICT",
+              message:
+                "This invoice was changed by another action. Please refresh and try again.",
+              recovery: "Refresh the page and re-apply your changes.",
+            },
           },
-        },
-        { status: 409 },
-      );
+          { status: 409 },
+        );
+      }
+      throw error;
     }
 
     const updated = await getInvoiceById(id);
@@ -111,4 +115,13 @@ export async function PATCH(
     const err = toHttpError(error);
     return NextResponse.json(err.body, { status: err.status });
   }
+}
+
+function isInvoiceUpdateConflict(error: unknown): boolean {
+  if (error instanceof ConditionalCheckFailedException) return true;
+  if (error instanceof TransactionCanceledException) {
+    const reasons = error.CancellationReasons ?? [];
+    return reasons.some((reason) => reason.Code === "ConditionalCheckFailed");
+  }
+  return isConditionalCheckFailed(error);
 }

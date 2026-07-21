@@ -13,15 +13,14 @@ import {
   composeDatabaseFailureSurface,
 } from "@/lib/canvas/composers";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
-import { prisma } from "@/lib/db";
+import { pendingActions } from "@/lib/dynamo";
 
 export async function POST(
   _request: NextRequest,
   { params }: { params: Promise<{ pendingActionId: string }> },
 ) {
+  const pendingActionId = parseRouteId((await params).pendingActionId);
   try {
-    const pendingActionId = parseRouteId((await params).pendingActionId);
-
     await cancelPendingAction(pendingActionId);
 
     const document = composeUnsupportedSurface(
@@ -34,9 +33,7 @@ export async function POST(
     if (error instanceof DeletePendingExpiredError) {
       let entityLabel = "invoice";
       try {
-        const pending = await prisma.pendingAction.findUnique({
-          where: { id: parseRouteId((await params).pendingActionId) },
-        });
+        const pending = await pendingActions.getById(pendingActionId);
         if (pending) entityLabel = pending.entityLabel;
       } catch {
         // Use default
@@ -46,9 +43,7 @@ export async function POST(
     if (error instanceof DeletePendingAlreadyUsedError) {
       let entityLabel = "invoice";
       try {
-        const pending = await prisma.pendingAction.findUnique({
-          where: { id: parseRouteId((await params).pendingActionId) },
-        });
+        const pending = await pendingActions.getById(pendingActionId);
         if (pending) entityLabel = pending.entityLabel;
       } catch {
         // Use default

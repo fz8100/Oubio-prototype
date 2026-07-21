@@ -1,4 +1,3 @@
-import { PrismaClient } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { POST as planOubio } from "@/app/api/oubio/plan/route";
@@ -8,11 +7,13 @@ import { POST as cancelOubio } from "@/app/api/oubio/cancel/[pendingActionId]/ro
 import { canvasDocumentSchema, type CanvasDocument } from "@/lib/canvas/schema";
 import { apiResponseSchema } from "@/lib/errors";
 import { seedDatabase } from "@/lib/services/seed-service";
+import { testData } from "./test-data";
 
-const prisma = new PrismaClient();
-
-beforeEach(async () => seedDatabase(prisma));
-afterAll(async () => prisma.$disconnect());
+beforeEach(async () => seedDatabase());
+afterAll(async () => {
+  // The DynamoDB document client uses internal connection pooling; no
+  // explicit close hook is required between test runs.
+});
 
 async function run(request: unknown) {
   return runOubio(
@@ -113,13 +114,11 @@ describe("Scenario G – Delete with HITL confirmation", () => {
     expect(summaryValues).toContain("Aug 4, 2026");
 
     // Verify PendingAction was created
-    const pendingCount = await prisma.pendingAction.count({
-      where: { id: confirmBlock!.pendingActionId },
-    });
-    expect(pendingCount).toBe(1);
+    const pending = await testData.pendingActions.getById(confirmBlock!.pendingActionId);
+    expect(pending).not.toBeNull();
 
     // No ActionLog should be created yet
-    const actionLogCount = await prisma.actionLog.count();
+    const actionLogCount = await testData.actionLogs.countAll();
     expect(actionLogCount).toBe(0);
   });
 
@@ -135,9 +134,7 @@ describe("Scenario G – Delete with HITL confirmation", () => {
     }>(runDoc, "delete_confirmation");
     expect(confirmBlock).toBeDefined();
 
-    const invoiceBeforeDelete = await prisma.invoice.findUnique({
-      where: { invoiceNumber: "INV-2026-1052" },
-    });
+    const invoiceBeforeDelete = await testData.invoices.findByNumber("INV-2026-1052");
     expect(invoiceBeforeDelete).not.toBeNull();
 
     // Step 2: Confirm the deletion
@@ -152,24 +149,19 @@ describe("Scenario G – Delete with HITL confirmation", () => {
     expect(receiptBlock).toBeDefined();
 
     // Invoice should be gone
-    const invoiceAfterDelete = await prisma.invoice.findUnique({
-      where: { invoiceNumber: "INV-2026-1052" },
-    });
+    const invoiceAfterDelete = await testData.invoices.findByNumber("INV-2026-1052");
     expect(invoiceAfterDelete).toBeNull();
 
     // ActionLog should be created
-    const actionLogs = await prisma.actionLog.findMany({
-      where: { actionType: "DELETE_INVOICE" },
-    });
-    expect(actionLogs).toHaveLength(1);
-    expect(actionLogs[0]!.status).toBe("EXECUTED");
-    expect(actionLogs[0]!.undoAvailable).toBe(true);
-    expect(actionLogs[0]!.beforeState).toBeTruthy();
+    const allActionLogs = await testData.actionLogs.list();
+    const deleteLogs = allActionLogs.filter((log) => log.actionType === "DELETE_INVOICE");
+    expect(deleteLogs).toHaveLength(1);
+    expect(deleteLogs[0]!.status).toBe("EXECUTED");
+    expect(deleteLogs[0]!.undoAvailable).toBe(true);
+    expect(deleteLogs[0]!.beforeState).toBeTruthy();
 
     // PendingAction should be EXECUTED
-    const pending = await prisma.pendingAction.findUnique({
-      where: { id: confirmBlock!.pendingActionId },
-    });
+    const pending = await testData.pendingActions.getById(confirmBlock!.pendingActionId);
     expect(pending).not.toBeNull();
     expect(pending!.status).toBe("EXECUTED");
   });
@@ -186,29 +178,23 @@ describe("Scenario G – Delete with HITL confirmation", () => {
     }>(runDoc, "delete_confirmation");
     expect(confirmBlock).toBeDefined();
 
-    const invoiceBeforeCancel = await prisma.invoice.findUnique({
-      where: { invoiceNumber: "INV-2026-1052" },
-    });
+    const invoiceBeforeCancel = await testData.invoices.findByNumber("INV-2026-1052");
     expect(invoiceBeforeCancel).not.toBeNull();
 
     // Step 2: Cancel
     await cancel(confirmBlock!.pendingActionId);
 
     // Invoice still exists
-    const invoiceAfterCancel = await prisma.invoice.findUnique({
-      where: { invoiceNumber: "INV-2026-1052" },
-    });
+    const invoiceAfterCancel = await testData.invoices.findByNumber("INV-2026-1052");
     expect(invoiceAfterCancel).not.toBeNull();
     expect(invoiceAfterCancel!.id).toBe(invoiceBeforeCancel!.id);
 
     // No ActionLog created
-    const actionLogCount = await prisma.actionLog.count();
+    const actionLogCount = await testData.actionLogs.countAll();
     expect(actionLogCount).toBe(0);
 
     // PendingAction is CANCELLED
-    const pending = await prisma.pendingAction.findUnique({
-      where: { id: confirmBlock!.pendingActionId },
-    });
+    const pending = await testData.pendingActions.getById(confirmBlock!.pendingActionId);
     expect(pending).not.toBeNull();
     expect(pending!.status).toBe("CANCELLED");
   });
@@ -233,8 +219,8 @@ describe("Scenario G – Delete with HITL confirmation", () => {
     expect(replayDoc.status).toBe("ERROR");
 
     // Only one invoice should be deleted
-    const invoices = await prisma.invoice.findMany();
-    expect(invoices).toHaveLength(13); // seed has 14, one deleted
+    const allInvoices = await testData.invoices.listAll();
+    expect(allInvoices).toHaveLength(13); // seed has 14, one deleted
   });
 
   it("rejects confirmation with acknowledged: false", async () => {
@@ -264,9 +250,7 @@ describe("Scenario G – Delete with HITL confirmation", () => {
     const doc = await extractDocument(response);
     expect(doc.status).toBe("ERROR");
 
-    const invoice = await prisma.invoice.findUnique({
-      where: { invoiceNumber: "INV-2026-1052" },
-    });
+    const invoice = await testData.invoices.findByNumber("INV-2026-1052");
     expect(invoice).not.toBeNull();
   });
 

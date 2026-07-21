@@ -1,23 +1,20 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { PrismaClient } from "@prisma/client";
 import { seedDatabase } from "../lib/services/seed-service";
 import { getDashboardMetrics, getDashboardData } from "@/lib/queries/dashboard";
 import { listInvoices, getInvoiceById, getInvoiceByNumber } from "@/lib/queries/invoices";
 import { listAccounts, getAccountById } from "@/lib/queries/accounts";
-
-const prisma = new PrismaClient();
+import { testData } from "./test-data";
 
 beforeAll(async () => {
   process.env.DEMO_MODE = "true";
   process.env.DEMO_NOW = "2026-07-18T12:00:00.000Z";
-  await seedDatabase(prisma);
+  await seedDatabase();
 });
 
 afterAll(async () => {
-  await prisma.$disconnect();
+  // The DynamoDB document client uses internal connection pooling; no
+  // explicit close hook is required between test runs.
 });
-
-// ── Dashboard Metrics ──
 
 describe("getDashboardMetrics", () => {
   it("returns 8 accounts and 14 invoices", async () => {
@@ -85,8 +82,6 @@ describe("getDashboardMetrics", () => {
   });
 });
 
-// ── Invoice Queries ──
-
 describe("listInvoices", () => {
   it("returns all 14 invoices with no filter", async () => {
     const rows = await listInvoices({});
@@ -106,7 +101,6 @@ describe("listInvoices", () => {
 
   it("filters by strict minimum amount cents (gt)", async () => {
     const rows = await listInvoices({ minimumAmountCents: 500000 });
-    // All invoices with amountCents > 500000 ($5,000)
     for (const r of rows) {
       expect(r.amountCents).toBeGreaterThan(500000);
     }
@@ -125,7 +119,6 @@ describe("listInvoices", () => {
   });
 
   it("filters by date range (dateFrom)", async () => {
-    // 9 invoices have issuedAt >= July 1, 2026
     const rows = await listInvoices({ dateFrom: "2026-07-01" });
     expect(rows).toHaveLength(9);
     for (const r of rows) {
@@ -179,8 +172,6 @@ describe("getInvoiceByNumber", () => {
   });
 });
 
-// ── Account Queries ──
-
 describe("listAccounts", () => {
   it("returns all 8 accounts with no filter", async () => {
     const rows = await listAccounts({});
@@ -206,7 +197,6 @@ describe("listAccounts", () => {
 
   it("returns open invoice count for each account", async () => {
     const rows = await listAccounts({});
-    // Acme Robotics has INV-1041 (Paid) and INV-1049 (Overdue) = 1 open
     const acme = rows.find((a) => a.name === "Acme Robotics");
     expect(acme).toBeDefined();
     expect(acme?.openInvoiceCount).toBeGreaterThanOrEqual(1);
@@ -230,8 +220,6 @@ describe("getAccountById", () => {
   });
 });
 
-// ── Dashboard Data ──
-
 describe("getDashboardData", () => {
   it("includes recent invoices", async () => {
     const data = await getDashboardData();
@@ -249,13 +237,9 @@ describe("getDashboardData", () => {
   });
 });
 
-// ── Reset clean state ──
-
 describe("Reset and empty state", () => {
   it("tables are clean after seed", async () => {
-    const pendingCount = await prisma.pendingAction.count();
-    const actionLogCount = await prisma.actionLog.count();
-    expect(pendingCount).toBe(0);
-    expect(actionLogCount).toBe(0);
+    await expect(testData.pendingActions.countAll()).resolves.toBe(0);
+    await expect(testData.actionLogs.countAll()).resolves.toBe(0);
   });
 });

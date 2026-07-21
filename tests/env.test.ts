@@ -4,7 +4,8 @@ import { parseEnv } from "@/lib/env";
 describe("Environment contract", () => {
   it("uses safe documented defaults", () => {
     const env = parseEnv({});
-    expect(env.DATABASE_URL).toBe("file:./dev.db");
+    expect(env.AWS_REGION).toBe("us-east-1");
+    expect(env.DYNAMODB_TABLE_NAME).toBe("oubio-demo");
     expect(env.DEMO_MODE).toBe(true);
     expect(env.FOUNDER_SANDBOX).toBe(false);
     expect(env.DEMO_NOW).toBe("2026-07-18T12:00:00.000Z");
@@ -23,9 +24,8 @@ describe("Environment contract", () => {
     expect(() => parseEnv({ DEMO_MODE: value })).toThrow("DEMO_MODE");
   });
 
-  it("rejects invalid or empty required configuration", () => {
+  it("rejects invalid datetime values", () => {
     expect(() => parseEnv({ DEMO_NOW: "not-a-date" })).toThrow("DEMO_NOW");
-    expect(() => parseEnv({ DATABASE_URL: "" })).toThrow("DATABASE_URL");
   });
 
   it("requires reset token only for the founder sandbox", () => {

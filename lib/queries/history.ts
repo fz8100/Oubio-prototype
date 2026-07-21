@@ -1,8 +1,8 @@
-import { PrismaClient } from "@prisma/client";
-import { prisma as defaultPrisma } from "@/lib/db";
+import { actionLogs as actionLogsRepo } from "@/lib/dynamo";
 import { SNAPSHOT_SCHEMA_VERSION } from "@/lib/snapshots/schema";
 import { z } from "zod";
 import { dateOnlySchema } from "@/lib/date-only";
+import type { ActionLogItem } from "@/lib/dynamo/entities";
 
 export type ActionLogStatus = "EXECUTED" | "REVERTED" | "REVERT_BLOCKED" | "FAILED";
 
@@ -74,76 +74,47 @@ export interface ActionLogListEntry {
 export interface ListActionLogsOptions {
   filter?: "all" | "executed" | "reverted" | "review";
   take?: number;
-  prisma?: PrismaClient;
 }
 
 export async function listActionLogs(
   options: ListActionLogsOptions = {},
 ): Promise<ActionLogListEntry[]> {
-  const prisma = options.prisma ?? defaultPrisma;
   const filter = options.filter ?? "all";
-  const where: PrismaActionLogWhere = {};
+  let logs: ActionLogItem[];
   if (filter === "executed") {
-    where.status = "EXECUTED";
+    logs = await actionLogsRepo.list({ status: "EXECUTED", take: options.take });
   } else if (filter === "reverted") {
-    where.status = "REVERTED";
+    logs = await actionLogsRepo.list({ status: "REVERTED", take: options.take });
   } else if (filter === "review") {
-    where.status = "REVERT_BLOCKED";
+    logs = await actionLogsRepo.list({ status: "REVERT_BLOCKED", take: options.take });
+  } else {
+    logs = await actionLogsRepo.list({ take: options.take });
   }
-
-  const logs = await prisma.actionLog.findMany({
-    where,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: options.take,
-  });
-
   return logs.map(toListEntry);
 }
 
-export async function countActionLogs(
-  options: { prisma?: PrismaClient } = {},
-): Promise<number> {
-  const prisma = options.prisma ?? defaultPrisma;
-  return prisma.actionLog.count();
+export async function countActionLogs(): Promise<number> {
+  return actionLogsRepo.countAll();
 }
 
-export async function getActionLogById(
-  id: string,
-  options: { prisma?: PrismaClient } = {},
-): Promise<ActionLogListEntry | null> {
-  const prisma = options.prisma ?? defaultPrisma;
-  const log = await prisma.actionLog.findUnique({ where: { id } });
+export async function getActionLogById(id: string): Promise<ActionLogListEntry | null> {
+  const log = await actionLogsRepo.getById(id);
   return log ? toListEntry(log) : null;
 }
 
-type PrismaActionLogWhere = Record<string, unknown>;
-
-function toListEntry(log: {
-  id: string;
-  actionType: string;
-  entityType: string;
-  targetId: string;
-  entityLabel: string;
-  command: string;
-  status: string;
-  undoAvailable: boolean;
-  versionAtExecution: number | null;
-  createdAt: Date;
-  beforeState: string | null;
-  afterState: string | null;
-}): ActionLogListEntry {
-  const actionType = (log.actionType as ActionLogActionType) ?? "UPDATE_INVOICE";
+function toListEntry(log: ActionLogItem): ActionLogListEntry {
+  const actionType = log.actionType ?? "UPDATE_INVOICE";
   return {
     id: log.id,
     actionType,
-    entityType: log.entityType === "Account" ? "Account" : "Invoice",
+    entityType: log.entityTypeValue === "Account" ? "Account" : "Invoice",
     targetId: log.targetId,
     entityLabel: log.entityLabel,
     command: log.command,
-    status: log.status as ActionLogStatus,
+    status: log.status,
     undoAvailable: log.undoAvailable,
     versionAtExecution: log.versionAtExecution,
-    createdAt: log.createdAt.toISOString(),
+    createdAt: log.createdAt,
     before: parseInvoiceActionDiff(log.beforeState),
     after: parseInvoiceActionDiff(log.afterState),
     isUpdate: actionType === "UPDATE_INVOICE",

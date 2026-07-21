@@ -1,7 +1,15 @@
-import type { PrismaClient } from "@prisma/client";
-import { prisma as defaultPrisma } from "@/lib/db";
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from "@aws-sdk/client-dynamodb";
+import { newId } from "@/lib/dynamo/ids";
+import { isoOf, inverseIso } from "@/lib/dynamo/dates";
+import { runTransaction, TransactionConflictError } from "@/lib/dynamo/transactions";
+import { pendingActions, invoices } from "@/lib/dynamo";
+import { PendingActionRepository } from "@/lib/dynamo/repositories/pending-actions";
+import { ActionLogRepository } from "@/lib/dynamo/repositories/action-logs";
 import { SNAPSHOT_SCHEMA_VERSION } from "@/lib/snapshots/schema";
-import { serializeDateOnly, getAppNow } from "@/lib/dates";
+import { getAppNow } from "@/lib/dates";
 import { centsDisplay } from "@/lib/services/invoice-undo";
 import { AppError } from "@/lib/errors";
 import type { InvoiceSnapshot } from "@/lib/snapshots/schema";
@@ -12,11 +20,10 @@ import {
   validateDeletePayload,
   type DeletePayload,
 } from "@/lib/services/delete-hash";
+import { isConditionalCheckFailed, toAppError } from "@/lib/dynamo/errors";
 
 export type { DeletePayload } from "@/lib/services/delete-hash";
 export { stableJsonStringify, hashPayload } from "@/lib/services/delete-hash";
-
-// ── PendingAction expiry ──
 
 const PENDING_ACTION_EXPIRY_MINUTES = 5;
 
@@ -25,16 +32,15 @@ function expiryDate(): Date {
   return new Date(now.getTime() + PENDING_ACTION_EXPIRY_MINUTES * 60 * 1000);
 }
 
-function formatDueAt(date: Date): string {
+function formatDueAt(date: string | Date): string {
+  const value = typeof date === "string" ? new Date(date) : date;
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
     timeZone: "UTC",
-  }).format(date);
+  }).format(value);
 }
-
-// ── Errors ──
 
 export class DeletePendingExpiredError extends AppError {
   constructor() {
@@ -72,12 +78,9 @@ export class DeleteTargetNotFoundError extends AppError {
   }
 }
 
-// ── Prepare delete ──
-
 export interface PrepareDeleteInvoiceOptions {
   command: string;
   invoice: InvoiceRow;
-  prisma?: PrismaClient;
 }
 
 export interface PreparedDelete {
@@ -89,9 +92,7 @@ export interface PreparedDelete {
 export async function prepareDeleteInvoice(
   options: PrepareDeleteInvoiceOptions,
 ): Promise<PreparedDelete> {
-  const client = options.prisma ?? defaultPrisma;
   const { command, invoice } = options;
-
   const payload: DeletePayload = {
     schemaVersion: SNAPSHOT_SCHEMA_VERSION,
     targetId: invoice.id,
@@ -107,36 +108,37 @@ export async function prepareDeleteInvoice(
   const validatedPayload = deletePayloadSchema.parse(payload);
   const payloadHash = hashPayload(validatedPayload);
   const expires = expiryDate();
+  const id = newId();
 
-  const pendingAction = await client.pendingAction.create({
-    data: {
-      command,
-      actionType: "DELETE_INVOICE",
-      entityType: "Invoice",
-      targetId: invoice.id,
-      entityLabel: invoice.invoiceNumber,
-      expectedVersion: invoice.version,
-      resolvedPayload: JSON.stringify(validatedPayload),
-      payloadHash,
-      payloadSchemaVersion: SNAPSHOT_SCHEMA_VERSION,
-      status: "PENDING",
-      expiresAt: expires,
-    },
+  const item = PendingActionRepository.toItem({
+    id,
+    command,
+    actionType: "DELETE_INVOICE",
+    entityTypeValue: "Invoice",
+    targetId: invoice.id,
+    entityLabel: invoice.invoiceNumber,
+    expectedVersion: invoice.version,
+    resolvedPayload: JSON.stringify(validatedPayload),
+    payloadHash,
+    payloadSchemaVersion: SNAPSHOT_SCHEMA_VERSION,
+    status: "PENDING",
+    expiresAt: expires,
+    createdAt: getAppNow(),
+    executedAt: null,
   });
+  await pendingActions.create(item);
 
   return {
-    pendingActionId: pendingAction.id,
+    pendingActionId: id,
     expiresAt: expires.toISOString(),
     payload: validatedPayload,
   };
 }
 
-// ── Validate pending action ──
-
 export function validatePendingForExecution(pendingAction: {
   id: string;
   status: string;
-  expiresAt: Date;
+  expiresAt: string;
   payloadHash: string;
   resolvedPayload: string;
   expectedVersion: number;
@@ -155,18 +157,15 @@ export function validatePendingForExecution(pendingAction: {
   }
 
   const now = getAppNow();
-  if (now > pendingAction.expiresAt) {
+  if (now > new Date(pendingAction.expiresAt)) {
     throw new DeletePendingExpiredError();
   }
 
   return validateDeletePayload(pendingAction);
 }
 
-// ── Execute delete (transaction) ──
-
 export interface ExecuteDeleteInvoiceOptions {
   pendingActionId: string;
-  prisma?: PrismaClient;
 }
 
 export interface DeleteReceiptData {
@@ -180,120 +179,140 @@ export interface DeleteReceiptData {
 export async function executeDeleteInvoice(
   options: ExecuteDeleteInvoiceOptions,
 ): Promise<DeleteReceiptData> {
-  const client = options.prisma ?? defaultPrisma;
+  const pending = await pendingActions.getById(options.pendingActionId);
+  if (!pending) {
+    throw new AppError("NOT_FOUND", "Pending action not found.");
+  }
+  const payload = validatePendingForExecution(pending);
+  const invoice = await invoices.getById(payload.targetId);
+  if (!invoice) {
+    throw new DeleteTargetNotFoundError();
+  }
 
-  return client.$transaction(async (tx) => {
-    const pending = await tx.pendingAction.findUnique({
-      where: { id: options.pendingActionId },
-    });
-    if (!pending) {
-      throw new AppError("NOT_FOUND", "Pending action not found.");
-    }
+  if (invoice.version !== pending.expectedVersion) {
+    await pendingActions.updateStatus(pending.id, "CANCELLED");
+    throw new DeletePendingVersionChangedError();
+  }
 
-    const payload = validatePendingForExecution(pending);
+  const now = getAppNow();
+  const claimedAtIso = now.toISOString();
+  const beforeSnapshot: InvoiceSnapshot = {
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+    invoiceNumber: invoice.invoiceNumber,
+    accountId: invoice.accountId,
+    amountCents: invoice.amountCents,
+    status: invoice.status as InvoiceSnapshot["status"],
+    description: invoice.description,
+    issuedAt: invoice.issuedAt.slice(0, 10),
+    dueAt: invoice.dueAt.slice(0, 10),
+  };
 
-    const invoice = await tx.invoice.findUnique({
-      where: { id: payload.targetId },
-      include: { account: { select: { id: true, name: true } } },
-    });
-    if (!invoice) {
-      throw new DeleteTargetNotFoundError();
-    }
+  const newActionLogId = newId();
+  const log = ActionLogRepository.toItem({
+    id: newActionLogId,
+    command: pending.command,
+    actionType: "DELETE_INVOICE",
+    entityTypeValue: "Invoice",
+    targetId: invoice.id,
+    entityLabel: invoice.invoiceNumber,
+    beforeState: JSON.stringify(beforeSnapshot),
+    afterState: null,
+    versionAtExecution: invoice.version,
+    status: "EXECUTED",
+    undoAvailable: true,
+    failureReason: null,
+    createdAt: now,
+    revertedAt: null,
+  });
 
-    if (invoice.version !== pending.expectedVersion) {
-      await tx.pendingAction.update({
-        where: { id: pending.id },
-        data: { status: "CANCELLED" },
-      });
-      throw new DeletePendingVersionChangedError();
-    }
+  const claimedPending = {
+    ...pending,
+    status: "EXECUTED" as const,
+    executedAt: now,
+  };
 
-    const claimResult = await tx.pendingAction.updateMany({
-      where: { id: pending.id, status: "PENDING" },
-      data: { status: "EXECUTED", executedAt: new Date() },
-    });
-    if (claimResult.count !== 1) {
+  try {
+    await runTransaction([
+      {
+        Update: {
+          Key: { PK: pending.PK, SK: pending.SK },
+          UpdateExpression: "SET #st = :status, #ea = :executedAt",
+          ConditionExpression: "attribute_exists(PK) AND #st = :pendingStatus",
+          ExpressionAttributeNames: {
+            "#st": "status",
+            "#ea": "executedAt",
+          },
+          ExpressionAttributeValues: {
+            ":status": "EXECUTED",
+            ":pendingStatus": "PENDING",
+            ":executedAt": claimedAtIso,
+          },
+        },
+      },
+      {
+        Delete: {
+          Key: { PK: invoice.PK, SK: invoice.SK },
+          ConditionExpression: "attribute_exists(PK) AND #v = :expectedVersion",
+          ExpressionAttributeNames: { "#v": "version" },
+          ExpressionAttributeValues: { ":expectedVersion": invoice.version },
+        },
+      },
+      {
+        Put: {
+          Item: log,
+          ConditionExpression: "attribute_not_exists(PK)",
+        },
+      },
+    ]);
+  } catch (error) {
+    if (isDeleteConflict(error)) {
       throw new DeletePendingAlreadyUsedError();
     }
+    throw toAppError(error);
+  }
 
-    const beforeSnapshot: InvoiceSnapshot = {
-      schemaVersion: SNAPSHOT_SCHEMA_VERSION,
-      invoiceNumber: invoice.invoiceNumber,
-      accountId: invoice.accountId,
-      amountCents: invoice.amountCents,
-      status: invoice.status as InvoiceSnapshot["status"],
-      description: invoice.description,
-      issuedAt: serializeDateOnly(invoice.issuedAt),
-      dueAt: serializeDateOnly(invoice.dueAt),
-    };
+  void claimedPending;
+  void isoOf;
+  void inverseIso;
 
-    await tx.invoice.delete({ where: { id: invoice.id } });
-
-    const now = new Date();
-    const log = await tx.actionLog.create({
-      data: {
-        command: pending.command,
-        actionType: "DELETE_INVOICE",
-        entityType: "Invoice",
-        targetId: invoice.id,
-        entityLabel: invoice.invoiceNumber,
-        beforeState: JSON.stringify(beforeSnapshot),
-        afterState: null,
-        versionAtExecution: invoice.version,
-        status: "EXECUTED",
-        undoAvailable: true,
-        createdAt: now,
-      },
-    });
-
-    return {
-      actionLogId: log.id,
-      entityLabel: invoice.invoiceNumber,
-      summaryFields: [
-        { label: "Invoice #", value: invoice.invoiceNumber },
-        { label: "Account", value: invoice.account.name },
-        { label: "Amount", value: centsDisplay(invoice.amountCents) },
-        { label: "Status", value: invoice.status },
-        { label: "Due", value: formatDueAt(invoice.dueAt) },
-      ],
-      undoAvailable: true,
-      deletedAt: now.toISOString(),
-    };
-  });
+  return {
+    actionLogId: log.id,
+    entityLabel: invoice.invoiceNumber,
+    summaryFields: [
+      { label: "Invoice #", value: invoice.invoiceNumber },
+      { label: "Account", value: payload.accountName },
+      { label: "Amount", value: centsDisplay(invoice.amountCents) },
+      { label: "Status", value: invoice.status },
+      { label: "Due", value: formatDueAt(invoice.dueAt) },
+    ],
+    undoAvailable: true,
+    deletedAt: claimedAtIso,
+  };
 }
 
-// ── Cancel pending action ──
+function isDeleteConflict(error: unknown): boolean {
+  if (error instanceof TransactionConflictError) return true;
+  if (error instanceof TransactionCanceledException) {
+    const reasons = error.CancellationReasons ?? [];
+    return reasons.some((reason) => reason.Code === "ConditionalCheckFailed");
+  }
+  if (error instanceof ConditionalCheckFailedException) return true;
+  return isConditionalCheckFailed(error);
+}
 
-export async function cancelPendingAction(
-  pendingActionId: string,
-  prisma?: PrismaClient,
-): Promise<void> {
-  const client = prisma ?? defaultPrisma;
+export async function cancelPendingAction(pendingActionId: string): Promise<void> {
+  const pending = await pendingActions.getById(pendingActionId);
+  if (!pending) {
+    throw new AppError("NOT_FOUND", "Pending action not found.");
+  }
+  if (pending.status !== "PENDING") {
+    throw new DeletePendingAlreadyUsedError();
+  }
 
-  return client.$transaction(async (tx) => {
-    const pending = await tx.pendingAction.findUnique({
-      where: { id: pendingActionId },
-    });
-    if (!pending) {
-      throw new AppError("NOT_FOUND", "Pending action not found.");
-    }
-
-    if (pending.status !== "PENDING") {
-      throw new DeletePendingAlreadyUsedError();
-    }
-
-    const now = getAppNow();
-    if (now > pending.expiresAt) {
-      await tx.pendingAction.update({
-        where: { id: pending.id },
-        data: { status: "EXPIRED" },
-      });
-      throw new DeletePendingExpiredError();
-    }
-
-    await tx.pendingAction.update({
-      where: { id: pending.id },
-      data: { status: "CANCELLED" },
-    });
-  });
+  const now = getAppNow();
+  if (now > new Date(pending.expiresAt)) {
+    await pendingActions.updateStatus(pending.id, "EXPIRED");
+    throw new DeletePendingExpiredError();
+  }
+  await pendingActions.updateStatus(pending.id, "CANCELLED");
 }

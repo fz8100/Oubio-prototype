@@ -1,30 +1,22 @@
-import { PrismaClient } from "@prisma/client";
+import { invoices as invoicesRepo } from "@/lib/dynamo";
 
 /**
  * Derives the next invoice number after the seeded fixture.
  * After reset the first generated number must be INV-2026-1055.
  *
- * This reads the highest invoice number row directly rather than
- * relying on auto-increment, because invoiceNumber is a semantic
- * string field, not an auto-column.
+ * Reads the highest invoice number row directly rather than relying
+ * on auto-increment, because invoiceNumber is a semantic string field,
+ * not an auto-column.
  */
-export async function getNextInvoiceNumber(prisma: PrismaClient): Promise<string> {
-  const highest = await prisma.invoice.findFirst({
-    orderBy: { invoiceNumber: "desc" },
-    select: { invoiceNumber: true },
-  });
-
+export async function getNextInvoiceNumber(): Promise<string> {
+  const highest = await invoicesRepo.highestInvoiceNumber();
   if (!highest) {
-    // No invoices exist — first ever generated is 1055
     return "INV-2026-1055";
   }
-
-  // Extract numeric suffix and increment
-  const match = highest.invoiceNumber.match(/INV-\d{4}-(\d+)/);
+  const match = highest.match(/INV-\d{4}-(\d+)/);
   if (!match) {
-    throw new Error(`Unexpected invoice number format: ${highest.invoiceNumber}`);
+    throw new Error(`Unexpected invoice number format: ${highest}`);
   }
-
   const next = Number(match[1]) + 1;
   return `INV-2026-${next.toString().padStart(4, "0")}`;
 }

@@ -1,14 +1,23 @@
-import { Prisma, PrismaClient } from "@prisma/client";
-import { prisma as defaultPrisma } from "@/lib/db";
-import { getNextInvoiceNumber } from "@/lib/services/invoice-numbering";
-import { utcMidnightFromDateOnly } from "@/lib/dates";
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from "@aws-sdk/client-dynamodb";
+import { newId } from "@/lib/dynamo/ids";
+import { getAppNow, utcMidnightFromDateOnly } from "@/lib/dates";
+import { runTransaction, TransactionConflictError } from "@/lib/dynamo/transactions";
+import { accounts, invoices as invoicesRepo } from "@/lib/dynamo";
+import { InvoiceRepository } from "@/lib/dynamo/repositories/invoices";
+import { ActionLogRepository } from "@/lib/dynamo/repositories/action-logs";
+import type { InvoiceStatus } from "@/lib/dynamo/entities";
 import { SNAPSHOT_SCHEMA_VERSION } from "@/lib/snapshots/schema";
+import { getNextInvoiceNumber } from "@/lib/services/invoice-numbering";
+import { isConditionalCheckFailed, toAppError } from "@/lib/dynamo/errors";
 
 export interface CreateInvoiceInput {
   command: string;
   accountId: string;
   amountCents: number;
-  status: "Draft" | "Pending" | "Overdue" | "Paid";
+  status: InvoiceStatus;
   issuedAt: string;
   dueAt: string;
   description: string;
@@ -21,17 +30,17 @@ export interface CreateInvoiceResult {
     accountId: string;
     amountCents: number;
     status: string;
-    issuedAt: Date;
-    dueAt: Date;
+    issuedAt: string;
+    dueAt: string;
     description: string;
     version: number;
-    createdAt: Date;
-    updatedAt: Date;
+    createdAt: string;
+    updatedAt: string;
   };
   actionLogId: string;
 }
 
-export type InvoiceNumberAllocator = (prisma: PrismaClient) => Promise<string>;
+export type InvoiceNumberAllocator = () => Promise<string>;
 
 export class InvoiceNumberCollisionError extends Error {
   constructor() {
@@ -40,10 +49,16 @@ export class InvoiceNumberCollisionError extends Error {
   }
 }
 
+export class InvoiceNumberTakenError extends Error {
+  constructor(public readonly invoiceNumber: string) {
+    super(`Invoice number ${invoiceNumber} is already in use`);
+    this.name = "InvoiceNumberTakenError";
+  }
+}
+
 const MAX_NUMBER_RETRIES = 1;
 
 export interface CreateInvoiceOptions {
-  prisma?: PrismaClient;
   allocateNumber?: InvoiceNumberAllocator;
 }
 
@@ -51,26 +66,23 @@ export async function createInvoiceWithLog(
   input: CreateInvoiceInput,
   options: CreateInvoiceOptions = {},
 ): Promise<CreateInvoiceResult> {
-  const prisma = options.prisma ?? defaultPrisma;
   const allocate = options.allocateNumber ?? getNextInvoiceNumber;
-  return createWithNumberRetry(input, prisma, allocate);
+  return createWithNumberRetry(input, allocate);
 }
 
 async function createWithNumberRetry(
   input: CreateInvoiceInput,
-  prisma: PrismaClient,
   allocate: InvoiceNumberAllocator,
 ): Promise<CreateInvoiceResult> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= MAX_NUMBER_RETRIES; attempt += 1) {
-    const invoiceNumber = await allocate(prisma);
+    const invoiceNumber = await allocate();
     try {
-      return await runCreateTransaction(input, prisma, invoiceNumber);
+      return await runCreateTransaction(input, invoiceNumber);
     } catch (error) {
-      const isCollision =
-        error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+      const isCollision = isInvoiceNumberCollision(error);
       if (!isCollision) {
-        throw error;
+        throw toAppError(error);
       }
       lastError = error;
       if (attempt >= MAX_NUMBER_RETRIES) {
@@ -81,70 +93,107 @@ async function createWithNumberRetry(
   throw lastError instanceof Error ? lastError : new InvoiceNumberCollisionError();
 }
 
+function isInvoiceNumberCollision(error: unknown): boolean {
+  if (error instanceof TransactionConflictError) {
+    return true;
+  }
+  if (error instanceof TransactionCanceledException) {
+    const reasons = error.CancellationReasons ?? [];
+    return reasons.some((reason) => reason.Code === "ConditionalCheckFailed");
+  }
+  if (error instanceof ConditionalCheckFailedException) return true;
+  if (error instanceof InvoiceNumberTakenError) return true;
+  return isConditionalCheckFailed(error);
+}
+
 async function runCreateTransaction(
   input: CreateInvoiceInput,
-  prisma: PrismaClient,
   invoiceNumber: string,
 ): Promise<CreateInvoiceResult> {
-  return prisma.$transaction(async (tx) => {
-    const issuedAt = utcMidnightFromDateOnly(input.issuedAt);
-    const dueAt = utcMidnightFromDateOnly(input.dueAt);
+  const issuedAt = utcMidnightFromDateOnly(input.issuedAt);
+  const dueAt = utcMidnightFromDateOnly(input.dueAt);
 
-    if (dueAt.getTime() < issuedAt.getTime()) {
-      throw new Error("Due date must be on or after the issue date");
-    }
+  if (dueAt.getTime() < issuedAt.getTime()) {
+    throw new Error("Due date must be on or after the issue date");
+  }
 
-    const account = await tx.account.findUnique({ where: { id: input.accountId } });
-    if (!account) {
-      throw new Error("Selected account does not exist");
-    }
+  const account = await accounts.getById(input.accountId);
+  if (!account) {
+    throw new Error("Selected account does not exist");
+  }
 
-    const invoice = await tx.invoice.create({
-      data: {
-        invoiceNumber,
-        accountId: input.accountId,
-        amountCents: input.amountCents,
-        status: input.status,
-        issuedAt,
-        dueAt,
-        description: input.description,
-        version: 1,
-      },
-    });
+  const existing = await invoicesRepo.findByNumber(invoiceNumber);
+  if (existing) {
+    throw new InvoiceNumberTakenError(invoiceNumber);
+  }
 
-    const afterState = serializeInvoiceSnapshot(invoice);
-    const log = await tx.actionLog.create({
-      data: {
-        command: input.command,
-        actionType: "CREATE_INVOICE",
-        entityType: "Invoice",
-        targetId: invoice.id,
-        entityLabel: invoice.invoiceNumber,
-        beforeState: null,
-        afterState,
-        versionAtExecution: 1,
-        status: "EXECUTED",
-        undoAvailable: true,
-      },
-    });
+  const now = getAppNow();
+  const invoiceId = newId();
+  const actionLogId = newId();
 
-    return {
-      invoice: {
-        id: invoice.id,
-        invoiceNumber: invoice.invoiceNumber,
-        accountId: invoice.accountId,
-        amountCents: invoice.amountCents,
-        status: invoice.status,
-        issuedAt: invoice.issuedAt,
-        dueAt: invoice.dueAt,
-        description: invoice.description,
-        version: invoice.version,
-        createdAt: invoice.createdAt,
-        updatedAt: invoice.updatedAt,
-      },
-      actionLogId: log.id,
-    };
+  const invoice = InvoiceRepository.toItem({
+    id: invoiceId,
+    invoiceNumber,
+    accountId: input.accountId,
+    amountCents: input.amountCents,
+    status: input.status,
+    issuedAt,
+    dueAt,
+    description: input.description,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
   });
+
+  const afterState = serializeInvoiceSnapshot(invoice);
+  const actionLog = ActionLogRepository.toItem({
+    id: actionLogId,
+    command: input.command,
+    actionType: "CREATE_INVOICE",
+    entityTypeValue: "Invoice",
+    targetId: invoiceId,
+    entityLabel: invoiceNumber,
+    beforeState: null,
+    afterState,
+    versionAtExecution: 1,
+    status: "EXECUTED",
+    undoAvailable: true,
+    failureReason: null,
+    createdAt: now,
+    revertedAt: null,
+  });
+
+  await runTransaction([
+    {
+      Put: {
+        Item: invoice,
+        ConditionExpression: "attribute_not_exists(PK)",
+      },
+    },
+    {
+      Put: {
+        Item: actionLog,
+        ConditionExpression: "attribute_not_exists(PK)",
+      },
+    },
+  ]);
+
+  return {
+    invoice: {
+      id: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      accountId: invoice.accountId,
+      amountCents: invoice.amountCents,
+      status: invoice.status,
+      issuedAt: invoice.issuedAt,
+      dueAt: invoice.dueAt,
+      description: invoice.description,
+      version: invoice.version,
+      createdAt: invoice.createdAt,
+      updatedAt: invoice.updatedAt,
+    },
+    actionLogId: actionLog.id,
+  };
 }
 
 function serializeInvoiceSnapshot(invoice: {
@@ -152,8 +201,8 @@ function serializeInvoiceSnapshot(invoice: {
   accountId: string;
   amountCents: number;
   status: string;
-  issuedAt: Date;
-  dueAt: Date;
+  issuedAt: string;
+  dueAt: string;
   description: string;
   version: number;
 }): string {
@@ -163,8 +212,8 @@ function serializeInvoiceSnapshot(invoice: {
     accountId: invoice.accountId,
     amountCents: invoice.amountCents,
     status: invoice.status,
-    issuedAt: invoice.issuedAt.toISOString().slice(0, 10),
-    dueAt: invoice.dueAt.toISOString().slice(0, 10),
+    issuedAt: invoice.issuedAt.slice(0, 10),
+    dueAt: invoice.dueAt.slice(0, 10),
     description: invoice.description,
     version: invoice.version,
   };

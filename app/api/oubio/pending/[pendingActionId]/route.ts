@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ok } from "@/lib/errors";
 import { parseRouteId } from "@/lib/http/request-validation";
-import { prisma } from "@/lib/db";
+import { pendingActions } from "@/lib/dynamo";
 import { getAppNow } from "@/lib/dates";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
 import {
@@ -13,16 +13,6 @@ import {
 } from "@/lib/canvas/composers";
 import type { DeletePayload } from "@/lib/services/delete-invoice";
 
-/**
- * GET /api/oubio/pending/[pendingActionId]
- *
- * Returns the delete confirmation Canvas document if the pending action
- * is still valid (PENDING and unexpired). Returns a typed error surface
- * if expired, already used, cancelled, or not found.
- *
- * Used by the workspace page to restore a persisted pending-confirmation
- * reference after navigating away and returning.
- */
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ pendingActionId: string }> },
@@ -30,9 +20,7 @@ export async function GET(
   try {
     const pendingActionId = parseRouteId((await params).pendingActionId);
 
-    const pending = await prisma.pendingAction.findUnique({
-      where: { id: pendingActionId },
-    });
+    const pending = await pendingActions.getById(pendingActionId);
 
     if (!pending) {
       return NextResponse.json(ok(composeRecordNotFoundSurface("Pending confirmation")));
@@ -50,12 +38,11 @@ export async function GET(
       return NextResponse.json(ok(composePendingExpiredSurface(pending.entityLabel)));
     }
 
-    // Valid pending action — rebuild confirmation surface
     const payload = JSON.parse(pending.resolvedPayload) as DeletePayload;
 
     const document = composeDeleteConfirmation({
       pendingActionId: pending.id,
-      expiresAt: pending.expiresAt.toISOString(),
+      expiresAt: new Date(pending.expiresAt).toISOString(),
       payload,
     });
 

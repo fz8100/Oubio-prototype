@@ -10,7 +10,7 @@ import {
 import { formatDate } from "@/lib/dates";
 import { parseRouteId } from "@/lib/http/request-validation";
 import type { BlockedUndoData } from "@/lib/services/invoice-undo";
-import { prisma } from "@/lib/db";
+import { invoices as invoicesRepo } from "@/lib/dynamo";
 import { centsDisplay } from "@/lib/services/invoice-undo";
 
 export async function GET(
@@ -111,22 +111,13 @@ function parseDateValue(value: string): Date {
   return parsed;
 }
 
-function serializeDateOnly(date: Date): string {
-  const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 async function buildBlockedUndoData(entry: ActionLogListEntry): Promise<BlockedUndoData> {
-  const current = await prisma.invoice.findUnique({
-    where: { id: entry.targetId },
-  });
+  const current = await invoicesRepo.getById(entry.targetId);
   if (!current) {
     throw new AppError("NOT_FOUND", "Invoice no longer exists");
   }
 
-  const currentDueAt = serializeDateOnly(current.dueAt);
+  const currentDueAt = current.dueAt.slice(0, 10);
 
   const beforeOubio: BlockedUndoData["comparison"]["beforeOubio"] = [
     { label: "Invoice #", value: entry.entityLabel },

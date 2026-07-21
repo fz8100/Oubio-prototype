@@ -1,6 +1,5 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { GET as getHistory } from "@/app/api/oubio/history/route";
 import { GET as getHistoryCount } from "@/app/api/oubio/history/count/route";
@@ -8,8 +7,7 @@ import { apiResponseSchema } from "@/lib/errors";
 import { seedDatabase } from "@/lib/services/seed-service";
 import { updateInvoiceWithLog } from "@/lib/services/invoice-update";
 import { createInvoiceWithLog } from "@/lib/services/invoice-create";
-
-const prisma = new PrismaClient();
+import { testData } from "@/tests/test-data";
 
 const historyItemSchema = z
   .object({
@@ -53,11 +51,7 @@ const countDataSchema = apiResponseSchema(
 );
 
 beforeEach(async () => {
-  await seedDatabase(prisma);
-});
-
-afterAll(async () => {
-  await prisma.$disconnect();
+  await seedDatabase();
 });
 
 describe("GET /api/oubio/history", () => {
@@ -73,9 +67,8 @@ describe("GET /api/oubio/history", () => {
   });
 
   it("returns the newest-first list with typed DTOs after multiple actions", async () => {
-    const account = await prisma.account.findFirstOrThrow({
-      where: { name: "Acme Robotics" },
-    });
+    const account = await testData.accounts.findByName("Acme Robotics");
+    if (!account) throw new Error("Acme Robotics not found in seed");
     await createInvoiceWithLog({
       command: "Create",
       accountId: account.id,

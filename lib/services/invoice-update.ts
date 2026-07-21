@@ -1,18 +1,17 @@
-import { Prisma, PrismaClient } from "@prisma/client";
-import { prisma as defaultPrisma } from "@/lib/db";
-import { utcMidnightFromDateOnly } from "@/lib/dates";
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from "@aws-sdk/client-dynamodb";
+import { getAppNow, utcMidnightFromDateOnly } from "@/lib/dates";
+import { runTransaction, TransactionConflictError } from "@/lib/dynamo/transactions";
+import { isConditionalCheckFailed, toAppError } from "@/lib/dynamo/errors";
+import { invoices, accounts, actionLogs } from "@/lib/dynamo";
+import { ActionLogRepository } from "@/lib/dynamo/repositories/action-logs";
 import { SNAPSHOT_SCHEMA_VERSION } from "@/lib/snapshots/schema";
+import { newId } from "@/lib/dynamo/ids";
+import type { InvoiceStatus } from "@/lib/dynamo/entities";
 
-type TxClient = Omit<
-  PrismaClient,
-  "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends"
->;
-
-function isPrismaClient(client: PrismaClient | TxClient): client is PrismaClient {
-  return typeof (client as PrismaClient).$transaction === "function";
-}
-
-export type InvoiceStatus = "Draft" | "Pending" | "Overdue" | "Paid";
+export type { InvoiceStatus };
 
 export interface InvoiceUpdateChanges {
   status?: InvoiceStatus;
@@ -35,8 +34,8 @@ export interface InvoiceUpdateResult {
     accountName: string;
     amountCents: number;
     status: InvoiceStatus;
-    issuedAt: Date;
-    dueAt: Date;
+    issuedAt: string;
+    dueAt: string;
     description: string;
     version: number;
   };
@@ -58,13 +57,6 @@ export class InvoiceNotFoundError extends Error {
   }
 }
 
-export class InvoiceAmbiguousNumberError extends Error {
-  constructor(public readonly invoiceNumber: string) {
-    super(`Invoice number ${invoiceNumber} is ambiguous`);
-    this.name = "InvoiceAmbiguousNumberError";
-  }
-}
-
 export class InvoiceUpdateConflictError extends Error {
   constructor() {
     super("The invoice changed before the action completed");
@@ -79,10 +71,6 @@ export class InvoiceNoChangeError extends Error {
   }
 }
 
-export interface InvoiceUpdateOptions {
-  prisma?: PrismaClient | TxClient;
-}
-
 const UPDATE_MUTABLE_FIELDS: ReadonlyArray<keyof InvoiceUpdateChanges> = [
   "status",
   "amountCents",
@@ -92,57 +80,33 @@ const UPDATE_MUTABLE_FIELDS: ReadonlyArray<keyof InvoiceUpdateChanges> = [
 
 export function hasInvoiceChanges(
   changes: InvoiceUpdateChanges,
-): changes is Required<Pick<InvoiceUpdateChanges, "status">> & InvoiceUpdateChanges {
+): changes is InvoiceUpdateChanges & { status: InvoiceStatus } {
   return UPDATE_MUTABLE_FIELDS.some((field) => changes[field] !== undefined);
 }
 
 export async function updateInvoiceWithLog(
   input: InvoiceUpdateInput,
-  options: InvoiceUpdateOptions = {},
 ): Promise<InvoiceUpdateResult> {
-  const client = options.prisma ?? defaultPrisma;
   if (!hasInvoiceChanges(input.changes)) {
     throw new InvoiceNoChangeError();
   }
 
-  if (isPrismaClient(client)) {
-    return client.$transaction((tx) => performUpdate(tx, input));
-  }
-  return performUpdate(client, input);
-}
-
-async function performUpdate(
-  prisma: Prisma.TransactionClient | TxClient,
-  input: InvoiceUpdateInput,
-): Promise<InvoiceUpdateResult> {
-  const current = await prisma.invoice.findUnique({
-    where: { invoiceNumber: input.invoiceNumber },
-    include: { account: { select: { id: true, name: true } } },
-  });
+  const current = await invoices.findByNumber(input.invoiceNumber);
   if (!current) {
+    throw new InvoiceNotFoundError(input.invoiceNumber);
+  }
+  const account = await accounts.getById(current.accountId);
+  if (!account) {
     throw new InvoiceNotFoundError(input.invoiceNumber);
   }
 
   const beforeSnapshot = {
     status: current.status as InvoiceStatus,
     amountCents: current.amountCents,
-    dueAt: serializeDateOnly(current.dueAt),
+    dueAt: current.dueAt,
     description: current.description,
     version: current.version,
   };
-
-  const data: Prisma.InvoiceUpdateManyMutationInput = {};
-  if (input.changes.status !== undefined) data.status = input.changes.status;
-  if (input.changes.amountCents !== undefined) {
-    data.amountCents = input.changes.amountCents;
-  }
-  if (input.changes.dueAt !== undefined) {
-    data.dueAt = utcMidnightFromDateOnly(input.changes.dueAt);
-  }
-  if (input.changes.description !== undefined) {
-    data.description = input.changes.description;
-  }
-  data.version = current.version + 1;
 
   const noChange =
     input.changes.status !== undefined &&
@@ -158,29 +122,32 @@ async function performUpdate(
       amountCents: current.amountCents,
       status: current.status as InvoiceStatus,
       description: current.description,
-      issuedAt: serializeDateOnly(current.issuedAt),
-      dueAt: serializeDateOnly(current.dueAt),
+      issuedAt: current.issuedAt,
+      dueAt: current.dueAt,
     });
-    const log = await prisma.actionLog.create({
-      data: {
-        command: input.command,
-        actionType: "UPDATE_INVOICE",
-        entityType: "Invoice",
-        targetId: current.id,
-        entityLabel: current.invoiceNumber,
-        beforeState,
-        afterState: beforeState,
-        versionAtExecution: current.version,
-        status: "EXECUTED",
-        undoAvailable: false,
-      },
+    const log = ActionLogRepository.toItem({
+      id: newId(),
+      command: input.command,
+      actionType: "UPDATE_INVOICE",
+      entityTypeValue: "Invoice",
+      targetId: current.id,
+      entityLabel: current.invoiceNumber,
+      beforeState,
+      afterState: beforeState,
+      versionAtExecution: current.version,
+      status: "EXECUTED",
+      undoAvailable: false,
+      failureReason: null,
+      createdAt: getAppNow(),
+      revertedAt: null,
     });
+    await actionLogs.create(log);
     return {
       invoice: {
         id: current.id,
         invoiceNumber: current.invoiceNumber,
         accountId: current.accountId,
-        accountName: current.account.name,
+        accountName: account.name,
         amountCents: current.amountCents,
         status: current.status as InvoiceStatus,
         issuedAt: current.issuedAt,
@@ -194,18 +161,26 @@ async function performUpdate(
     };
   }
 
-  const result = await prisma.invoice.updateMany({
-    where: { id: current.id, version: current.version },
-    data,
-  });
-  if (result.count !== 1) {
-    throw new InvoiceUpdateConflictError();
-  }
+  const nextVersion = current.version + 1;
+  const now = getAppNow();
+  const nextStatus = input.changes.status ?? beforeSnapshot.status;
+  const nextAmount = input.changes.amountCents ?? beforeSnapshot.amountCents;
+  const nextDescription = input.changes.description ?? beforeSnapshot.description;
+  const nextDueAtIso = input.changes.dueAt
+    ? utcMidnightFromDateOnly(input.changes.dueAt).toISOString()
+    : current.dueAt;
 
-  const updated = await prisma.invoice.findUniqueOrThrow({
-    where: { id: current.id },
-    include: { account: { select: { id: true, name: true } } },
-  });
+  const updatedItem = {
+    ...current,
+    amountCents: nextAmount,
+    status: nextStatus,
+    description: nextDescription,
+    dueAt: nextDueAtIso,
+    version: nextVersion,
+    updatedAt: now.toISOString(),
+    GSI1SK: `UPDATED#${now.toISOString().replace(/[T:]/g, "-").replace(/\./g, "-")}#NUM#${current.invoiceNumber}`,
+    GSI3SK: `UPDATED#${now.toISOString().replace(/[T:]/g, "-").replace(/\./g, "-")}#NUM#${current.invoiceNumber}`,
+  };
 
   const beforeState = serializeSnapshot({
     invoiceNumber: current.invoiceNumber,
@@ -213,46 +188,72 @@ async function performUpdate(
     amountCents: current.amountCents,
     status: current.status as InvoiceStatus,
     description: current.description,
-    issuedAt: serializeDateOnly(current.issuedAt),
-    dueAt: serializeDateOnly(current.dueAt),
+    issuedAt: current.issuedAt,
+    dueAt: current.dueAt,
   });
   const afterState = serializeSnapshot({
-    invoiceNumber: updated.invoiceNumber,
-    accountId: updated.accountId,
-    amountCents: updated.amountCents,
-    status: updated.status as InvoiceStatus,
-    description: updated.description,
-    issuedAt: serializeDateOnly(updated.issuedAt),
-    dueAt: serializeDateOnly(updated.dueAt),
+    invoiceNumber: current.invoiceNumber,
+    accountId: current.accountId,
+    amountCents: nextAmount,
+    status: nextStatus,
+    description: nextDescription,
+    issuedAt: current.issuedAt,
+    dueAt: nextDueAtIso,
   });
 
-  const log = await prisma.actionLog.create({
-    data: {
-      command: input.command,
-      actionType: "UPDATE_INVOICE",
-      entityType: "Invoice",
-      targetId: updated.id,
-      entityLabel: updated.invoiceNumber,
-      beforeState,
-      afterState,
-      versionAtExecution: updated.version,
-      status: "EXECUTED",
-      undoAvailable: true,
-    },
+  const log = ActionLogRepository.toItem({
+    id: newId(),
+    command: input.command,
+    actionType: "UPDATE_INVOICE",
+    entityTypeValue: "Invoice",
+    targetId: current.id,
+    entityLabel: current.invoiceNumber,
+    beforeState,
+    afterState,
+    versionAtExecution: nextVersion,
+    status: "EXECUTED",
+    undoAvailable: true,
+    failureReason: null,
+    createdAt: now,
+    revertedAt: null,
   });
+
+  try {
+    await runTransaction([
+      {
+        Put: {
+          Item: updatedItem,
+          ConditionExpression: "attribute_exists(PK) AND #v = :expectedVersion",
+          ExpressionAttributeNames: { "#v": "version" },
+          ExpressionAttributeValues: { ":expectedVersion": current.version },
+        },
+      },
+      {
+        Put: {
+          Item: log,
+          ConditionExpression: "attribute_not_exists(PK)",
+        },
+      },
+    ]);
+  } catch (error) {
+    if (isUpdateConflict(error)) {
+      throw new InvoiceUpdateConflictError();
+    }
+    throw toAppError(error);
+  }
 
   return {
     invoice: {
-      id: updated.id,
-      invoiceNumber: updated.invoiceNumber,
-      accountId: updated.accountId,
-      accountName: updated.account.name,
-      amountCents: updated.amountCents,
-      status: updated.status as InvoiceStatus,
-      issuedAt: updated.issuedAt,
-      dueAt: updated.dueAt,
-      description: updated.description,
-      version: updated.version,
+      id: current.id,
+      invoiceNumber: current.invoiceNumber,
+      accountId: current.accountId,
+      accountName: account.name,
+      amountCents: nextAmount,
+      status: nextStatus,
+      issuedAt: current.issuedAt,
+      dueAt: nextDueAtIso,
+      description: nextDescription,
+      version: nextVersion,
     },
     actionLogId: log.id,
     before: beforeSnapshot,
@@ -260,11 +261,14 @@ async function performUpdate(
   };
 }
 
-function serializeDateOnly(date: Date): string {
-  const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function isUpdateConflict(error: unknown): boolean {
+  if (error instanceof TransactionConflictError) return true;
+  if (error instanceof TransactionCanceledException) {
+    const reasons = error.CancellationReasons ?? [];
+    return reasons.some((reason) => reason.Code === "ConditionalCheckFailed");
+  }
+  if (error instanceof ConditionalCheckFailedException) return true;
+  return isConditionalCheckFailed(error);
 }
 
 function serializeSnapshot(payload: {
@@ -283,7 +287,7 @@ function serializeSnapshot(payload: {
     amountCents: payload.amountCents,
     status: payload.status,
     description: payload.description,
-    issuedAt: payload.issuedAt,
-    dueAt: payload.dueAt,
+    issuedAt: payload.issuedAt.slice(0, 10),
+    dueAt: payload.dueAt.slice(0, 10),
   });
 }

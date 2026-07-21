@@ -1,318 +1,260 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { PrismaClient } from "@prisma/client";
 import {
   undoInvoiceUpdate,
-  undoInvoiceCreate,
   undoLast,
   UndoNotEligibleError,
   UndoConcurrentChangeError,
 } from "@/lib/services/invoice-undo";
+import { undoInvoiceCreate } from "@/lib/services/invoice-undo-create";
 import { createInvoiceWithLog } from "@/lib/services/invoice-create";
 import { updateInvoiceWithLog } from "@/lib/services/invoice-update";
 import { seedDatabase } from "@/lib/services/seed-service";
-
-const prisma = new PrismaClient();
+import { testData } from "./test-data";
 
 beforeEach(async () => {
-  await seedDatabase(prisma);
+  await seedDatabase();
 });
 
 afterAll(async () => {
-  await prisma.$disconnect();
+  // The DynamoDB document client uses internal connection pooling; no
+  // explicit close hook is required between test runs.
 });
 
 async function getFirstAccountId(): Promise<string> {
-  return (await prisma.account.findFirstOrThrow()).id;
+  const account = await testData.accounts.listAll();
+  const first = account[0];
+  if (!first) throw new Error("Expected at least one seeded account");
+  return first.id;
 }
-
-// ── undo_last ──
 
 describe("undoLast", () => {
   it("returns null when no eligible actions exist", async () => {
-    expect(await undoLast({ prisma })).toBeNull();
+    expect(await undoLast({})).toBeNull();
   });
 
   it("selects newest EXECUTED undoAvailable log matching entity/action type", async () => {
-    await createInvoiceWithLog(
-      {
-        command: "Create invoice",
-        accountId: await getFirstAccountId(),
-        amountCents: 100000,
-        status: "Pending" as const,
-        issuedAt: "2026-07-01",
-        dueAt: "2026-08-01",
-        description: "First",
-      },
-      { prisma },
-    );
-    const inv = await prisma.invoice.findFirstOrThrow({
-      where: { description: "First" },
+    await createInvoiceWithLog({
+      command: "Create invoice",
+      accountId: await getFirstAccountId(),
+      amountCents: 100000,
+      status: "Pending" as const,
+      issuedAt: "2026-07-01",
+      dueAt: "2026-08-01",
+      description: "First",
     });
-    await updateInvoiceWithLog(
-      {
-        command: "Update",
-        invoiceNumber: inv.invoiceNumber,
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
+    const inv = await testData.invoices.findByNumber("INV-2026-1055");
+    if (!inv) throw new Error("Expected first created invoice");
+    await updateInvoiceWithLog({
+      command: "Update",
+      invoiceNumber: inv.invoiceNumber,
+      changes: { status: "Paid" },
+    });
 
     const result = await undoLast({
       entityType: "Invoice",
       actionType: "UPDATE_INVOICE",
-      prisma,
     });
     expect(result).not.toBeNull();
     expect(result!.actionType).toBe("UPDATE_INVOICE");
   });
 
   it("does not select CREATE when filtering for UPDATE only", async () => {
-    await createInvoiceWithLog(
-      {
-        command: "Create",
-        accountId: await getFirstAccountId(),
-        amountCents: 50000,
-        status: "Draft" as const,
-        issuedAt: "2026-07-01",
-        dueAt: "2026-08-01",
-        description: "Test",
-      },
-      { prisma },
-    );
+    await createInvoiceWithLog({
+      command: "Create",
+      accountId: await getFirstAccountId(),
+      amountCents: 50000,
+      status: "Draft" as const,
+      issuedAt: "2026-07-01",
+      dueAt: "2026-08-01",
+      description: "Test",
+    });
     expect(
-      await undoLast({ entityType: "Invoice", actionType: "UPDATE_INVOICE", prisma }),
+      await undoLast({ entityType: "Invoice", actionType: "UPDATE_INVOICE" }),
     ).toBeNull();
   });
 
   it("excludes REVERTED and non-undoAvailable actions", async () => {
-    const create = await createInvoiceWithLog(
-      {
-        command: "Create",
-        accountId: await getFirstAccountId(),
-        amountCents: 30000,
-        status: "Draft" as const,
-        issuedAt: "2026-07-01",
-        dueAt: "2026-08-01",
-        description: "Test",
-      },
-      { prisma },
-    );
-    await undoInvoiceCreate({ actionLogId: create.actionLogId, prisma });
-    expect(await undoLast({ prisma })).toBeNull();
+    const create = await createInvoiceWithLog({
+      command: "Create",
+      accountId: await getFirstAccountId(),
+      amountCents: 30000,
+      status: "Draft" as const,
+      issuedAt: "2026-07-01",
+      dueAt: "2026-08-01",
+      description: "Test",
+    });
+    await undoInvoiceCreate({ actionLogId: create.actionLogId });
+    expect(await undoLast({})).toBeNull();
   });
 });
 
-// ── Update undo ──
-
 describe("undoInvoiceUpdate", () => {
   it("restores invoice fields and marks log REVERTED with correct version increment", async () => {
-    const invoice = await prisma.invoice.findFirstOrThrow({
-      where: { invoiceNumber: "INV-2026-1047" },
-    });
-    expect(invoice).toMatchObject({ status: "Pending", version: 1 });
+    const invoice = await testData.invoices.findByNumber("INV-2026-1047");
+    if (!invoice) throw new Error("Expected INV-2026-1047 in fixture");
+    expect(invoice.status).toBe("Pending");
+    expect(invoice.version).toBe(1);
 
-    const update = await updateInvoiceWithLog(
-      {
-        command: "Mark INV-2026-1047 as paid.",
-        invoiceNumber: "INV-2026-1047",
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
-    expect(update.invoice).toMatchObject({ status: "Paid", version: 2 });
+    const update = await updateInvoiceWithLog({
+      command: "Mark INV-2026-1047 as paid.",
+      invoiceNumber: "INV-2026-1047",
+      changes: { status: "Paid" },
+    });
+    expect(update.invoice.status).toBe("Paid");
+    expect(update.invoice.version).toBe(2);
 
     const result = await undoInvoiceUpdate({
       actionLogId: update.actionLogId,
-      prisma,
     });
     expect(result).toMatchObject({ operation: "UPDATE", restoredVersion: 3 });
 
-    const restored = await prisma.invoice.findUniqueOrThrow({
-      where: { id: update.invoice.id },
-    });
-    expect(restored).toMatchObject({ status: "Pending", version: 3 });
+    const restored = await testData.invoices.getById(update.invoice.id);
+    if (!restored) throw new Error("Expected restored invoice to exist");
+    expect(restored.status).toBe("Pending");
+    expect(restored.version).toBe(3);
 
-    const log = await prisma.actionLog.findUniqueOrThrow({
-      where: { id: update.actionLogId },
-    });
-    expect(log).toMatchObject({ status: "REVERTED" });
+    const log = await testData.actionLogs.getById(update.actionLogId);
+    if (!log) throw new Error("Expected log to exist");
+    expect(log.status).toBe("REVERTED");
     expect(log.revertedAt).not.toBeNull();
   });
 
   it("blocks undo when invoice was modified after the action", async () => {
-    const update = await updateInvoiceWithLog(
-      {
-        command: "Mark INV-2026-1047 as paid.",
-        invoiceNumber: "INV-2026-1047",
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
+    const update = await updateInvoiceWithLog({
+      command: "Mark INV-2026-1047 as paid.",
+      invoiceNumber: "INV-2026-1047",
+      changes: { status: "Paid" },
+    });
 
-    await prisma.invoice.update({
-      where: { id: update.invoice.id },
-      data: { description: "Manual CRM edit", version: 3 },
+    await testData.invoices.updateById(update.invoice.id, update.invoice.version, {
+      description: "Manual CRM edit",
     });
 
     await expect(
-      undoInvoiceUpdate({ actionLogId: update.actionLogId, prisma }),
+      undoInvoiceUpdate({ actionLogId: update.actionLogId }),
     ).rejects.toBeInstanceOf(UndoConcurrentChangeError);
 
-    const log = await prisma.actionLog.findUniqueOrThrow({
-      where: { id: update.actionLogId },
-    });
+    const log = await testData.actionLogs.getById(update.actionLogId);
+    if (!log) throw new Error("Expected log to exist");
     expect(log.status).toBe("EXECUTED");
   });
 
   it("throws UndoNotEligibleError for non-existent action log", async () => {
     await expect(
-      undoInvoiceUpdate({ actionLogId: "nonexistent", prisma }),
+      undoInvoiceUpdate({ actionLogId: "nonexistent" }),
     ).rejects.toBeInstanceOf(UndoNotEligibleError);
   });
 
   it("duplicate undo fails with UndoNotEligibleError", async () => {
-    const update = await updateInvoiceWithLog(
-      {
-        command: "Mark INV-2026-1047 as paid.",
-        invoiceNumber: "INV-2026-1047",
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
-    await undoInvoiceUpdate({ actionLogId: update.actionLogId, prisma });
+    const update = await updateInvoiceWithLog({
+      command: "Mark INV-2026-1047 as paid.",
+      invoiceNumber: "INV-2026-1047",
+      changes: { status: "Paid" },
+    });
+    await undoInvoiceUpdate({ actionLogId: update.actionLogId });
     await expect(
-      undoInvoiceUpdate({ actionLogId: update.actionLogId, prisma }),
+      undoInvoiceUpdate({ actionLogId: update.actionLogId }),
     ).rejects.toBeInstanceOf(UndoNotEligibleError);
   });
 
   it("throws UndoNotEligibleError when undoAvailable is false (no-change update)", async () => {
-    const inv = await prisma.invoice.findFirstOrThrow({
-      where: { invoiceNumber: "INV-2026-1046" },
-    });
+    const inv = await testData.invoices.findByNumber("INV-2026-1046");
+    if (!inv) throw new Error("Expected INV-2026-1046 in fixture");
     expect(inv.status).toBe("Paid");
 
-    const update = await updateInvoiceWithLog(
-      {
-        command: "Mark INV-2026-1046 as paid.",
-        invoiceNumber: "INV-2026-1046",
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
+    const update = await updateInvoiceWithLog({
+      command: "Mark INV-2026-1046 as paid.",
+      invoiceNumber: "INV-2026-1046",
+      changes: { status: "Paid" },
+    });
     expect(update.noChange).toBe(true);
 
     await expect(
-      undoInvoiceUpdate({ actionLogId: update.actionLogId, prisma }),
+      undoInvoiceUpdate({ actionLogId: update.actionLogId }),
     ).rejects.toBeInstanceOf(UndoNotEligibleError);
   });
 });
 
-// ── Create undo ──
-
 describe("undoInvoiceCreate", () => {
   it("deletes created invoice and marks log REVERTED in one transaction", async () => {
-    const create = await createInvoiceWithLog(
-      {
-        command: "Create test invoice",
-        accountId: await getFirstAccountId(),
-        amountCents: 750000,
-        status: "Pending" as const,
-        issuedAt: "2026-07-15",
-        dueAt: "2026-08-15",
-        description: "Test create undo",
-      },
-      { prisma },
-    );
+    const create = await createInvoiceWithLog({
+      command: "Create test invoice",
+      accountId: await getFirstAccountId(),
+      amountCents: 750000,
+      status: "Pending" as const,
+      issuedAt: "2026-07-15",
+      dueAt: "2026-08-15",
+      description: "Test create undo",
+    });
 
     const result = await undoInvoiceCreate({
       actionLogId: create.actionLogId,
-      prisma,
     });
     expect(result.operation).toBe("CREATE");
 
-    expect(
-      await prisma.invoice.findUnique({ where: { id: create.invoice.id } }),
-    ).toBeNull();
+    expect(await testData.invoices.getById(create.invoice.id)).toBeNull();
 
-    const log = await prisma.actionLog.findUniqueOrThrow({
-      where: { id: create.actionLogId },
-    });
+    const log = await testData.actionLogs.getById(create.actionLogId);
+    if (!log) throw new Error("Expected log to exist");
     expect(log.status).toBe("REVERTED");
   });
 
   it("blocks undo when invoice was edited after creation", async () => {
-    const create = await createInvoiceWithLog(
-      {
-        command: "Create",
-        accountId: await getFirstAccountId(),
-        amountCents: 500000,
-        status: "Draft" as const,
-        issuedAt: "2026-07-01",
-        dueAt: "2026-08-01",
-        description: "For edit test",
-      },
-      { prisma },
-    );
+    const create = await createInvoiceWithLog({
+      command: "Create",
+      accountId: await getFirstAccountId(),
+      amountCents: 500000,
+      status: "Draft" as const,
+      issuedAt: "2026-07-01",
+      dueAt: "2026-08-01",
+      description: "For edit test",
+    });
 
-    await prisma.invoice.update({
-      where: { id: create.invoice.id },
-      data: { description: "Edited in CRM", version: 2 },
+    await testData.invoices.updateById(create.invoice.id, create.invoice.version, {
+      description: "Edited in CRM",
     });
 
     await expect(
-      undoInvoiceCreate({ actionLogId: create.actionLogId, prisma }),
+      undoInvoiceCreate({ actionLogId: create.actionLogId }),
     ).rejects.toBeInstanceOf(UndoConcurrentChangeError);
 
-    expect(
-      await prisma.invoice.findUnique({ where: { id: create.invoice.id } }),
-    ).not.toBeNull();
+    expect(await testData.invoices.getById(create.invoice.id)).not.toBeNull();
   });
 
   it("throws UndoNotEligibleError for non-create action type", async () => {
-    const update = await updateInvoiceWithLog(
-      {
-        command: "Mark INV-2026-1047 as paid.",
-        invoiceNumber: "INV-2026-1047",
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
+    const update = await updateInvoiceWithLog({
+      command: "Mark INV-2026-1047 as paid.",
+      invoiceNumber: "INV-2026-1047",
+      changes: { status: "Paid" },
+    });
     await expect(
-      undoInvoiceCreate({ actionLogId: update.actionLogId, prisma }),
+      undoInvoiceCreate({ actionLogId: update.actionLogId }),
     ).rejects.toBeInstanceOf(UndoNotEligibleError);
   });
 });
 
-// ── Transaction atomicity ──
-
 describe("undo transaction boundaries", () => {
   it("rolls back entirely on malformed snapshot", async () => {
-    const update = await updateInvoiceWithLog(
-      {
-        command: "Mark INV-2026-1047 as paid.",
-        invoiceNumber: "INV-2026-1047",
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
+    const update = await updateInvoiceWithLog({
+      command: "Mark INV-2026-1047 as paid.",
+      invoiceNumber: "INV-2026-1047",
+      changes: { status: "Paid" },
+    });
 
-    await prisma.actionLog.update({
-      where: { id: update.actionLogId },
-      data: { beforeState: "not-valid-json" },
+    await testData.actionLogs.updateById(update.actionLogId, {
+      beforeState: "not-valid-json",
     });
 
     await expect(
-      undoInvoiceUpdate({ actionLogId: update.actionLogId, prisma }),
+      undoInvoiceUpdate({ actionLogId: update.actionLogId }),
     ).rejects.toThrow();
 
-    const log = await prisma.actionLog.findUniqueOrThrow({
-      where: { id: update.actionLogId },
-    });
+    const log = await testData.actionLogs.getById(update.actionLogId);
+    if (!log) throw new Error("Expected log to exist");
     expect(log.status).toBe("EXECUTED");
 
-    const inv = await prisma.invoice.findUniqueOrThrow({
-      where: { id: update.invoice.id },
-    });
+    const inv = await testData.invoices.getById(update.invoice.id);
+    if (!inv) throw new Error("Expected invoice to still exist");
     expect(inv.status).toBe("Paid");
   });
 });

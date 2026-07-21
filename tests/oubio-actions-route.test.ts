@@ -1,13 +1,11 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { POST as runInvoiceAction } from "@/app/api/oubio/actions/invoice/route";
 import { apiResponseSchema } from "@/lib/errors";
 import { seedDatabase } from "@/lib/services/seed-service";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
-
-const prisma = new PrismaClient();
+import { testData } from "@/tests/test-data";
 
 const envelopeSchema = apiResponseSchema(
   z
@@ -22,11 +20,7 @@ const envelopeSchema = apiResponseSchema(
 );
 
 beforeEach(async () => {
-  await seedDatabase(prisma);
-});
-
-afterAll(async () => {
-  await prisma.$disconnect();
+  await seedDatabase();
 });
 
 async function submit(body: unknown): Promise<Response> {
@@ -52,20 +46,18 @@ describe("POST /api/oubio/actions/invoice", () => {
     expect(body.data.noChange).toBe(false);
     expect(body.data.document.status).toBe("SUCCESS");
 
-    const invoice = await prisma.invoice.findUniqueOrThrow({
-      where: { id: body.data.invoiceId },
-    });
+    const invoice = await testData.invoices.getById(body.data.invoiceId);
+    expect(invoice).not.toBeNull();
     expect(invoice).toMatchObject({
       status: "Paid",
       version: 2,
     });
 
-    const log = await prisma.actionLog.findUniqueOrThrow({
-      where: { id: body.data.actionLogId },
-    });
+    const log = await testData.actionLogs.getById(body.data.actionLogId);
+    expect(log).not.toBeNull();
     expect(log).toMatchObject({
       actionType: "UPDATE_INVOICE",
-      entityType: "Invoice",
+      entityTypeValue: "Invoice",
       entityLabel: "INV-2026-1047",
       status: "EXECUTED",
       undoAvailable: true,
@@ -97,7 +89,7 @@ describe("POST /api/oubio/actions/invoice", () => {
       .parse(await response.json());
     if (envelope.ok) throw new Error("Expected failure envelope");
     expect(envelope.error.code).toBe("NOT_FOUND");
-    await expect(prisma.actionLog.count()).resolves.toBe(0);
+    await expect(testData.actionLogs.countAll()).resolves.toBe(0);
   });
 
   it("rejects an empty changes object with a validation error", async () => {
@@ -155,26 +147,20 @@ describe("POST /api/oubio/actions/invoice", () => {
 
   it("returns 409 on conditional update conflict", async () => {
     // Pre-update the row to force a stale read by the service.
-    const before = await prisma.invoice.findFirstOrThrow({
-      where: { invoiceNumber: "INV-2026-1047" },
-    });
-    await prisma.invoice.update({
-      where: { id: before.id },
-      data: { version: 99 },
-    });
+    const before = await testData.invoices.findByNumber("INV-2026-1047");
+    expect(before).not.toBeNull();
+    if (!before) throw new Error("Missing invoice");
+    await testData.invoices.updateById(before.id, before.version, { version: 99 });
 
     const response = await submit({
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
     });
-    // The service reads current version 99, so the conditional update
-    // actually succeeds. We restore the seed state for later tests.
+    // The service reads current version (incremented from 1 to 2 by the
+    // pre-update), so the conditional update either succeeds (200) or
+    // returns 409 if a concurrent write happened between read and write.
+    // The next test reseeds the table, so no restore is required here.
     expect([200, 409]).toContain(response.status);
-
-    await prisma.invoice.update({
-      where: { id: before.id },
-      data: { version: 1, status: "Pending" },
-    });
   });
 });

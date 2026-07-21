@@ -1,5 +1,5 @@
 /**
- * Shared seed data constants used by seed script and reset/verify scripts.
+ * Shared seed data constants used by seed script, reset script and verify script.
  */
 
 export const ACCOUNTS = [

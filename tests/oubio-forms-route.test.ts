@@ -1,20 +1,15 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import { PrismaClient } from "@prisma/client";
 import { POST as submitInvoiceForm } from "@/app/api/oubio/forms/invoice/route";
 import { invoiceFormDataSchema } from "@/app/api/oubio/forms/invoice/schema";
 import { seedDatabase } from "@/lib/services/seed-service";
 import { apiResponseSchema } from "@/lib/errors";
+import { testData } from "@/tests/test-data";
 
-const prisma = new PrismaClient();
 const envelopeSchema = apiResponseSchema(invoiceFormDataSchema);
 
 beforeEach(async () => {
-  await seedDatabase(prisma);
-});
-
-afterAll(async () => {
-  await prisma.$disconnect();
+  await seedDatabase();
 });
 
 async function submit(body: unknown): Promise<Response> {
@@ -27,9 +22,8 @@ async function submit(body: unknown): Promise<Response> {
 }
 
 async function getNorthstar(): Promise<{ id: string; name: string }> {
-  const account = await prisma.account.findFirstOrThrow({
-    where: { name: "Northstar Labs" },
-  });
+  const account = await testData.accounts.findByName("Northstar Labs");
+  if (!account) throw new Error("Northstar Labs not found in seed");
   return { id: account.id, name: account.name };
 }
 
@@ -51,9 +45,8 @@ describe("POST /api/oubio/forms/invoice", () => {
     expect(body.data.invoiceNumber).toBe("INV-2026-1055");
     expect(body.data.document.status).toBe("SUCCESS");
 
-    const invoice = await prisma.invoice.findUniqueOrThrow({
-      where: { id: body.data.invoiceId },
-    });
+    const invoice = await testData.invoices.getById(body.data.invoiceId);
+    expect(invoice).not.toBeNull();
     expect(invoice).toMatchObject({
       invoiceNumber: "INV-2026-1055",
       amountCents: 850000,
@@ -63,20 +56,19 @@ describe("POST /api/oubio/forms/invoice", () => {
       accountId: account.id,
     });
 
-    const log = await prisma.actionLog.findUniqueOrThrow({
-      where: { id: body.data.actionLogId },
-    });
+    const log = await testData.actionLogs.getById(body.data.actionLogId);
+    expect(log).not.toBeNull();
     expect(log).toMatchObject({
       actionType: "CREATE_INVOICE",
-      entityType: "Invoice",
-      targetId: invoice.id,
+      entityTypeValue: "Invoice",
+      targetId: body.data.invoiceId,
       entityLabel: "INV-2026-1055",
       status: "EXECUTED",
       undoAvailable: true,
       versionAtExecution: 1,
     });
-    expect(log.beforeState).toBeNull();
-    expect(log.afterState).toContain('"amountCents":850000');
+    expect(log?.beforeState).toBeNull();
+    expect(log?.afterState).toContain('"amountCents":850000');
   });
 
   it("accepts the amount as a text string and parses to integer cents", async () => {
@@ -92,10 +84,8 @@ describe("POST /api/oubio/forms/invoice", () => {
     expect(response.status).toBe(200);
     const body = envelopeSchema.parse(await response.json());
     if (!body.ok) throw new Error("Expected success envelope");
-    const invoice = await prisma.invoice.findUniqueOrThrow({
-      where: { id: body.data.invoiceId },
-    });
-    expect(invoice.amountCents).toBe(1250000);
+    const invoice = await testData.invoices.getById(body.data.invoiceId);
+    expect(invoice?.amountCents).toBe(1250000);
   });
 
   it("rejects a non-positive amount", async () => {
@@ -115,7 +105,8 @@ describe("POST /api/oubio/forms/invoice", () => {
     expect(envelope.ok).toBe(false);
     if (envelope.ok) throw new Error("Expected failure envelope");
     expect(envelope.error.code).toBe("VALIDATION_ERROR");
-    await expect(prisma.invoice.count()).resolves.toBe(14);
+    const all = await testData.invoices.listAll();
+    expect(all).toHaveLength(14);
   });
 
   it("rejects an unknown account", async () => {
@@ -128,7 +119,8 @@ describe("POST /api/oubio/forms/invoice", () => {
       description: "Unknown account",
     });
     expect(response.status).toBe(400);
-    await expect(prisma.invoice.count()).resolves.toBe(14);
+    const all = await testData.invoices.listAll();
+    expect(all).toHaveLength(14);
   });
 
   it("rejects a missing accountId", async () => {
@@ -153,8 +145,9 @@ describe("POST /api/oubio/forms/invoice", () => {
       description: "Bad date order",
     });
     expect(response.status).toBe(400);
-    await expect(prisma.invoice.count()).resolves.toBe(14);
-    await expect(prisma.actionLog.count()).resolves.toBe(0);
+    const all = await testData.invoices.listAll();
+    expect(all).toHaveLength(14);
+    await expect(testData.actionLogs.countAll()).resolves.toBe(0);
   });
 
   it("rejects an empty description and preserves the database state", async () => {
@@ -168,7 +161,8 @@ describe("POST /api/oubio/forms/invoice", () => {
       description: "   ",
     });
     expect(response.status).toBe(400);
-    await expect(prisma.invoice.count()).resolves.toBe(14);
+    const all = await testData.invoices.listAll();
+    expect(all).toHaveLength(14);
   });
 
   it("rejects a description longer than 500 characters", async () => {
@@ -235,10 +229,8 @@ describe("POST /api/oubio/forms/invoice", () => {
     expect(response.status).toBe(200);
     const body = envelopeSchema.parse(await response.json());
     if (!body.ok) throw new Error("Expected success envelope");
-    const invoice = await prisma.invoice.findUniqueOrThrow({
-      where: { id: body.data.invoiceId },
-    });
-    expect(invoice.amountCents).toBe(1500000);
-    expect(invoice.description).toBe("Edited description from the form");
+    const invoice = await testData.invoices.getById(body.data.invoiceId);
+    expect(invoice?.amountCents).toBe(1500000);
+    expect(invoice?.description).toBe("Edited description from the form");
   });
 });

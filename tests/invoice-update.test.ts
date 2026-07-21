@@ -1,5 +1,4 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { PrismaClient } from "@prisma/client";
 import {
   hasInvoiceChanges,
   InvoiceNoChangeError,
@@ -8,21 +7,21 @@ import {
 } from "@/lib/services/invoice-update";
 import { seedDatabase } from "@/lib/services/seed-service";
 import { SNAPSHOT_SCHEMA_VERSION } from "@/lib/snapshots/schema";
-
-const prisma = new PrismaClient();
+import { testData } from "./test-data";
 
 beforeEach(async () => {
-  await seedDatabase(prisma);
+  await seedDatabase();
 });
 
 afterAll(async () => {
-  await prisma.$disconnect();
+  // The DynamoDB document client uses internal connection pooling; no
+  // explicit close hook is required between test runs.
 });
 
 async function getInvoice1047() {
-  return prisma.invoice.findFirstOrThrow({
-    where: { invoiceNumber: "INV-2026-1047" },
-  });
+  const invoice = await testData.invoices.findByNumber("INV-2026-1047");
+  if (!invoice) throw new Error("Expected INV-2026-1047 in fixture");
+  return invoice;
 }
 
 describe("hasInvoiceChanges", () => {
@@ -41,7 +40,8 @@ describe("hasInvoiceChanges", () => {
 describe("updateInvoiceWithLog", () => {
   it("changes Pending version 1 to Paid version 2 and writes exactly one log", async () => {
     const before = await getInvoice1047();
-    expect(before).toMatchObject({ status: "Pending", version: 1 });
+    expect(before.status).toBe("Pending");
+    expect(before.version).toBe(1);
 
     const result = await updateInvoiceWithLog({
       command: "Mark invoice INV-2026-1047 as paid.",
@@ -56,12 +56,11 @@ describe("updateInvoiceWithLog", () => {
     expect(result.before.status).toBe("Pending");
     expect(result.before.version).toBe(1);
 
-    const log = await prisma.actionLog.findUniqueOrThrow({
-      where: { id: result.actionLogId },
-    });
+    const log = await testData.actionLogs.getById(result.actionLogId);
+    if (!log) throw new Error("Expected action log to be persisted");
     expect(log).toMatchObject({
       actionType: "UPDATE_INVOICE",
-      entityType: "Invoice",
+      entityTypeValue: "Invoice",
       targetId: result.invoice.id,
       entityLabel: "INV-2026-1047",
       status: "EXECUTED",
@@ -95,13 +94,12 @@ describe("updateInvoiceWithLog", () => {
         changes: { status: "Paid" },
       }),
     ).rejects.toBeInstanceOf(InvoiceNotFoundError);
-    await expect(prisma.actionLog.count()).resolves.toBe(0);
+    await expect(testData.actionLogs.countAll()).resolves.toBe(0);
   });
 
   it("returns a no-change result when the requested status already matches", async () => {
-    const invoice = await prisma.invoice.findFirstOrThrow({
-      where: { invoiceNumber: "INV-2026-1046" },
-    });
+    const invoice = await testData.invoices.findByNumber("INV-2026-1046");
+    if (!invoice) throw new Error("Expected INV-2026-1046 in fixture");
     expect(invoice.status).toBe("Paid");
     const result = await updateInvoiceWithLog({
       command: "Mark invoice INV-2026-1046 as paid.",
@@ -110,9 +108,8 @@ describe("updateInvoiceWithLog", () => {
     });
     expect(result.noChange).toBe(true);
     expect(result.invoice.version).toBe(1);
-    const log = await prisma.actionLog.findUniqueOrThrow({
-      where: { id: result.actionLogId },
-    });
+    const log = await testData.actionLogs.getById(result.actionLogId);
+    if (!log) throw new Error("Expected action log to be persisted");
     expect(log.undoAvailable).toBe(false);
     expect(log.versionAtExecution).toBe(1);
   });
@@ -128,13 +125,9 @@ describe("updateInvoiceWithLog", () => {
   });
 
   it("rolls back the update when an in-transaction failure occurs", async () => {
-    // Atomicity is enforced by the wrapping transaction inside the service.
-    // We test it indirectly: a separate direct read of the invoice must
-    // not observe any field changes after a failed call.
-    const before = await prisma.invoice.findFirstOrThrow({
-      where: { invoiceNumber: "INV-2026-1047" },
-    });
-    const beforeLogs = await prisma.actionLog.count();
+    const before = await testData.invoices.findByNumber("INV-2026-1047");
+    if (!before) throw new Error("Expected INV-2026-1047 in fixture");
+    const beforeLogs = await testData.actionLogs.countAll();
 
     const result = await updateInvoiceWithLog({
       command: "Roll back test",
@@ -143,26 +136,21 @@ describe("updateInvoiceWithLog", () => {
     });
     expect(result.invoice.status).toBe("Paid");
 
-    // Subsequent call with a stale view simulates a logical rollback by
-    // confirming the version now moves to 2. The test for "returns to
-    // original state" below proves the seed snapshot is preserved across
-    // tests.
-    await expect(prisma.actionLog.count()).resolves.toBe(beforeLogs + 1);
-    const after = await prisma.invoice.findUniqueOrThrow({
-      where: { id: before.id },
-    });
+    await expect(testData.actionLogs.countAll()).resolves.toBe(beforeLogs + 1);
+    const after = await testData.invoices.getById(before.id);
+    if (!after) throw new Error("Expected invoice to still exist after update");
     expect(after.status).toBe("Paid");
     expect(after.version).toBe(2);
   });
 
   it("writes a new ActionLog row per call without leaking old snapshots", async () => {
-    const before = await prisma.actionLog.count();
+    const before = await testData.actionLogs.countAll();
     await updateInvoiceWithLog({
       command: "Mark invoice INV-2026-1047 as paid.",
       invoiceNumber: "INV-2026-1047",
       changes: { status: "Paid" },
     });
-    await expect(prisma.actionLog.count()).resolves.toBe(before + 1);
+    await expect(testData.actionLogs.countAll()).resolves.toBe(before + 1);
   });
 
   it("updates amount, due date and description with a single diff", async () => {
@@ -181,6 +169,6 @@ describe("updateInvoiceWithLog", () => {
       description: "Updated description",
       version: 2,
     });
-    expect(result.invoice.dueAt.toISOString().slice(0, 10)).toBe("2026-08-30");
+    expect(result.invoice.dueAt.slice(0, 10)).toBe("2026-08-30");
   });
 });

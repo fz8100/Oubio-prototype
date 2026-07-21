@@ -3,13 +3,13 @@ import { ok } from "@/lib/errors";
 import { parseRouteId } from "@/lib/http/request-validation";
 import {
   undoInvoiceUpdate,
-  undoInvoiceCreate,
   UndoNotEligibleError,
   UndoConcurrentChangeError,
   UndoInvoiceMissingError,
   UndoAccountMissingError,
   UndoSnapshotMalformedError,
 } from "@/lib/services/invoice-undo";
+import { undoInvoiceCreate } from "@/lib/services/invoice-undo-create";
 import {
   blockUndoInvoiceUpdate,
   blockUndoInvoiceCreate,

@@ -1,10 +1,11 @@
-import { prisma } from "@/lib/db";
+import { accounts as accountsRepo, invoices as invoicesRepo } from "@/lib/dynamo";
 import {
   getAppNow,
   startOfUtcMonth,
   startOfNextUtcMonth,
   isDueWithinDays,
 } from "@/lib/dates";
+import type { AccountItem, InvoiceItem } from "@/lib/dynamo/entities";
 
 export interface DashboardMetrics {
   activeMrrCents: number;
@@ -39,8 +40,8 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
   const nextMonthStart = startOfNextUtcMonth(now);
 
   const [allAccounts, allInvoices] = await Promise.all([
-    prisma.account.findMany(),
-    prisma.invoice.findMany({ include: { account: true } }),
+    accountsRepo.listAll(),
+    invoicesRepo.listAll(),
   ]);
 
   const activeAccounts = allAccounts.filter((a) => a.status === "Active");
@@ -59,10 +60,13 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
     arr.reduce((s, i) => s + i.amountCents, 0);
 
   const overdueAbove5000 = overdue.filter((i) => i.amountCents > 500000);
-  const pendingDueWithin14 = pending.filter((i) => isDueWithinDays(i.dueAt, now, 14));
-  const julyIssued = allInvoices.filter(
-    (i) => i.issuedAt >= monthStart && i.issuedAt < nextMonthStart,
+  const pendingDueWithin14 = pending.filter((i) =>
+    isDueWithinDays(new Date(i.dueAt), now, 14),
   );
+  const julyIssued = allInvoices.filter((i) => {
+    const issued = new Date(i.issuedAt);
+    return issued >= monthStart && issued < nextMonthStart;
+  });
   const julyPaid = julyIssued.filter((i) => i.status === "Paid");
   const julyOverdue = julyIssued.filter((i) => i.status === "Overdue");
 
@@ -122,16 +126,13 @@ export interface DashboardData {
 export async function getDashboardData(): Promise<DashboardData> {
   const [metrics, allAccounts, recentInvoices, outstandingInvoices] = await Promise.all([
     getDashboardMetrics(),
-    prisma.account.findMany(),
-    prisma.invoice.findMany({
-      include: { account: { select: { name: true } } },
-      orderBy: [{ updatedAt: "desc" }, { invoiceNumber: "desc" }],
-      take: 8,
-    }),
-    prisma.invoice.findMany({
-      where: { status: { in: ["Pending", "Overdue"] } },
-    }),
+    accountsRepo.listAll(),
+    invoicesRepo.listRecent(8),
+    invoicesRepo.listOutstanding(),
   ]);
+
+  const accountById = new Map<string, AccountItem>();
+  for (const acc of allAccounts) accountById.set(acc.id, acc);
 
   const outstandingByAccount = new Map<string, number>();
   for (const inv of outstandingInvoices) {
@@ -139,20 +140,24 @@ export async function getDashboardData(): Promise<DashboardData> {
     outstandingByAccount.set(inv.accountId, current + inv.amountCents);
   }
 
-  const attentionAccounts = Array.from(outstandingByAccount.entries())
+  const attentionAccounts: DashboardData["attentionAccounts"] = Array.from(
+    outstandingByAccount.entries(),
+  )
     .map(([accountId, amountCents]) => {
-      const account = allAccounts.find((a) => a.id === accountId);
-      return account
-        ? {
-            id: accountId,
-            name: account.name,
-            ownerName: account.ownerName,
-            status: account.status,
-            outstandingAmountCents: amountCents,
-          }
-        : null;
+      const account = accountById.get(accountId);
+      if (!account) return null;
+      return {
+        id: accountId,
+        name: account.name,
+        ownerName: account.ownerName,
+        status: account.status as string,
+        outstandingAmountCents: amountCents,
+      };
     })
-    .filter((a): a is NonNullable<typeof a> => a !== null)
+    .filter(
+      (value): value is NonNullable<DashboardData["attentionAccounts"][number]> =>
+        value !== null,
+    )
     .sort((left, right) => {
       const statusDifference =
         Number(right.status === "At Risk") - Number(left.status === "At Risk");
@@ -164,22 +169,31 @@ export async function getDashboardData(): Promise<DashboardData> {
     })
     .slice(0, 4);
 
+  const recentRows: DashboardData["recentInvoices"] = await Promise.all(
+    recentInvoices.map(async (inv) => {
+      const account = accountById.get(inv.accountId);
+      return {
+        id: inv.id,
+        invoiceNumber: inv.invoiceNumber,
+        accountId: inv.accountId,
+        accountName: account?.name ?? "",
+        description: inv.description,
+        amountCents: inv.amountCents,
+        status: inv.status,
+        issuedAt: new Date(inv.issuedAt),
+        dueAt: new Date(inv.dueAt),
+        version: inv.version,
+        createdAt: new Date(inv.createdAt),
+        updatedAt: new Date(inv.updatedAt),
+      };
+    }),
+  );
+
   return {
     metrics,
-    recentInvoices: recentInvoices.map((inv) => ({
-      id: inv.id,
-      invoiceNumber: inv.invoiceNumber,
-      accountId: inv.accountId,
-      accountName: inv.account.name,
-      description: inv.description,
-      amountCents: inv.amountCents,
-      status: inv.status,
-      issuedAt: inv.issuedAt,
-      dueAt: inv.dueAt,
-      version: inv.version,
-      createdAt: inv.createdAt,
-      updatedAt: inv.updatedAt,
-    })),
+    recentInvoices: recentRows,
     attentionAccounts,
   };
 }
+
+export type { InvoiceItem };

@@ -1,14 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { GET as getSurface } from "@/app/api/oubio/actions/[actionLogId]/surface/route";
 import { apiResponseSchema } from "@/lib/errors";
 import { seedDatabase } from "@/lib/services/seed-service";
 import { updateInvoiceWithLog } from "@/lib/services/invoice-update";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
-
-const prisma = new PrismaClient();
 
 const envelopeSchema = apiResponseSchema(
   z
@@ -20,12 +17,10 @@ const envelopeSchema = apiResponseSchema(
 );
 
 beforeEach(async () => {
-  await seedDatabase(prisma);
+  await seedDatabase();
 });
 
-afterAll(async () => {
-  await prisma.$disconnect();
-});
+afterAll(async () => {});
 
 async function fetchSurface(id: string): Promise<Response> {
   return getSurface(

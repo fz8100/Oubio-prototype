@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { accounts } from "@/lib/dynamo";
 import { getAccountById } from "@/lib/queries/accounts";
 import { ok, toHttpError, notFound, validationError } from "@/lib/errors";
 import { z } from "zod";
 import { parseRouteId } from "@/lib/http/request-validation";
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from "@aws-sdk/client-dynamodb";
+import { isConditionalCheckFailed } from "@/lib/dynamo/errors";
 
 const updateSchema = z
   .object({
@@ -53,24 +58,24 @@ export async function PATCH(
 
     const { expectedVersion, ...data } = parsed.data;
 
-    const result = await prisma.account.updateMany({
-      where: { id, version: expectedVersion },
-      data: { ...data, version: expectedVersion + 1 },
-    });
-
-    if (result.count !== 1) {
-      return NextResponse.json(
-        {
-          ok: false as const,
-          error: {
-            code: "CONFLICT",
-            message:
-              "This record was changed by another action. Please refresh and try again.",
-            recovery: "Refresh the page and re-apply your changes.",
+    try {
+      await accounts.updateById(id, expectedVersion, data);
+    } catch (error) {
+      if (isAccountConflict(error)) {
+        return NextResponse.json(
+          {
+            ok: false as const,
+            error: {
+              code: "CONFLICT",
+              message:
+                "This record was changed by another action. Please refresh and try again.",
+              recovery: "Refresh the page and re-apply your changes.",
+            },
           },
-        },
-        { status: 409 },
-      );
+          { status: 409 },
+        );
+      }
+      throw error;
     }
 
     const updated = await getAccountById(id);
@@ -83,4 +88,13 @@ export async function PATCH(
     const err = toHttpError(error);
     return NextResponse.json(err.body, { status: err.status });
   }
+}
+
+function isAccountConflict(error: unknown): boolean {
+  if (error instanceof ConditionalCheckFailedException) return true;
+  if (error instanceof TransactionCanceledException) {
+    const reasons = error.CancellationReasons ?? [];
+    return reasons.some((reason) => reason.Code === "ConditionalCheckFailed");
+  }
+  return isConditionalCheckFailed(error);
 }

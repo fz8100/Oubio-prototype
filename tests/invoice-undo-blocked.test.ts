@@ -1,5 +1,4 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { PrismaClient } from "@prisma/client";
 import {
   undoInvoiceUpdate,
   UndoConcurrentChangeError,
@@ -13,130 +12,106 @@ import {
 import { createInvoiceWithLog } from "@/lib/services/invoice-create";
 import { updateInvoiceWithLog } from "@/lib/services/invoice-update";
 import { seedDatabase } from "@/lib/services/seed-service";
-
-const prisma = new PrismaClient();
+import { testData } from "./test-data";
+import { newId } from "@/lib/dynamo/ids";
+import { ActionLogRepository } from "@/lib/dynamo/repositories/action-logs";
+import { utcMidnightFromDateOnly } from "@/lib/dates";
 
 beforeEach(async () => {
-  await seedDatabase(prisma);
+  await seedDatabase();
 });
 
 afterAll(async () => {
-  await prisma.$disconnect();
+  // The DynamoDB document client uses internal connection pooling; no
+  // explicit close hook is required between test runs.
 });
 
 async function getFirstAccountId(): Promise<string> {
-  return (await prisma.account.findFirstOrThrow()).id;
+  const account = await testData.accounts.listAll();
+  const first = account[0];
+  if (!first) throw new Error("Expected at least one account");
+  return first.id;
 }
-
-// ── blockUndoInvoiceUpdate ──
 
 describe("blockUndoInvoiceUpdate", () => {
   it("marks log REVERT_BLOCKED and returns comparison data when version mismatches", async () => {
-    // Step 1: Perform Oubio update
-    const update = await updateInvoiceWithLog(
-      {
-        command: "Mark INV-2026-1047 as paid.",
-        invoiceNumber: "INV-2026-1047",
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
+    const update = await updateInvoiceWithLog({
+      command: "Mark INV-2026-1047 as paid.",
+      invoiceNumber: "INV-2026-1047",
+      changes: { status: "Paid" },
+    });
     expect(update.invoice).toMatchObject({ status: "Paid", version: 2 });
 
-    // Step 2: Simulate CRM manual edit (version now 3)
-    await prisma.invoice.update({
-      where: { id: update.invoice.id },
-      data: { amountCents: 1125000, version: 3 },
+    await testData.invoices.updateById(update.invoice.id, update.invoice.version, {
+      amountCents: 1125000,
     });
 
-    // Step 3: undoInvoiceUpdate should throw UndoConcurrentChangeError
     await expect(
-      undoInvoiceUpdate({ actionLogId: update.actionLogId, prisma }),
+      undoInvoiceUpdate({ actionLogId: update.actionLogId }),
     ).rejects.toBeInstanceOf(UndoConcurrentChangeError);
 
-    // Step 4: blockUndoInvoiceUpdate should succeed
     const blocked = await blockUndoInvoiceUpdate({
       actionLogId: update.actionLogId,
-      prisma,
     });
 
-    // Assert BlockedUndoData structure
     expect(blocked.entityType).toBe("Invoice");
     expect(blocked.entityLabel).toBe("INV-2026-1047");
     expect(blocked.expectedVersion).toBe(2);
     expect(blocked.currentVersion).toBe(3);
 
-    // Assert comparison data
     expect(blocked.comparison.beforeOubio.length).toBeGreaterThan(0);
     expect(blocked.comparison.afterOubio.length).toBeGreaterThan(0);
     expect(blocked.comparison.currentRecord.length).toBeGreaterThan(0);
 
-    // Before Oubio: Pending, $10,800
     const beforeStatus = blocked.comparison.beforeOubio.find((r) => r.label === "Status");
     expect(beforeStatus?.value).toBe("Pending");
 
-    // After Oubio: Paid, $10,800
     const afterStatus = blocked.comparison.afterOubio.find((r) => r.label === "Status");
     expect(afterStatus?.value).toBe("Paid");
 
-    // Current CRM: Paid, $11,250
     const currentStatus = blocked.comparison.currentRecord.find(
       (r) => r.label === "Status",
     );
     expect(currentStatus?.value).toBe("Paid");
 
-    // Assert changed fields: Amount changed after action
     expect(blocked.changedAfterAction.length).toBeGreaterThan(0);
     const amountChange = blocked.changedAfterAction.find((c) => c.field === "Amount");
     expect(amountChange).toBeDefined();
     expect(amountChange!.currentValue).toContain("11,250");
 
-    // Assert log status is REVERT_BLOCKED
-    const log = await prisma.actionLog.findUniqueOrThrow({
-      where: { id: update.actionLogId },
-    });
+    const log = await testData.actionLogs.getById(update.actionLogId);
+    if (!log) throw new Error("Expected log to exist");
     expect(log.status).toBe("REVERT_BLOCKED");
     expect(log.undoAvailable).toBe(false);
 
-    // Assert invoice was NOT mutated
-    const invoice = await prisma.invoice.findUniqueOrThrow({
-      where: { id: update.invoice.id },
-    });
+    const invoice = await testData.invoices.getById(update.invoice.id);
+    if (!invoice) throw new Error("Expected invoice to exist");
     expect(invoice.status).toBe("Paid");
     expect(invoice.amountCents).toBe(1125000);
     expect(invoice.version).toBe(3);
   });
 
   it("does not mutate entity data when blocking", async () => {
-    const update = await updateInvoiceWithLog(
-      {
-        command: "Mark INV-2026-1047 as paid.",
-        invoiceNumber: "INV-2026-1047",
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
-
-    // CRM edit bumps version
-    await prisma.invoice.update({
-      where: { id: update.invoice.id },
-      data: { description: "CRM manual edit", version: 3 },
+    const update = await updateInvoiceWithLog({
+      command: "Mark INV-2026-1047 as paid.",
+      invoiceNumber: "INV-2026-1047",
+      changes: { status: "Paid" },
     });
 
-    const beforeBlock = await prisma.invoice.findUniqueOrThrow({
-      where: { id: update.invoice.id },
+    await testData.invoices.updateById(update.invoice.id, update.invoice.version, {
+      description: "CRM manual edit",
     });
+
+    const beforeBlock = await testData.invoices.getById(update.invoice.id);
+    if (!beforeBlock) throw new Error("Expected invoice before block");
 
     await blockUndoInvoiceUpdate({
       actionLogId: update.actionLogId,
-      prisma,
     });
 
-    const afterBlock = await prisma.invoice.findUniqueOrThrow({
-      where: { id: update.invoice.id },
-    });
+    const afterBlock = await testData.invoices.getById(update.invoice.id);
+    if (!afterBlock) throw new Error("Expected invoice after block");
 
-    // No data changed
     expect(afterBlock.status).toBe(beforeBlock.status);
     expect(afterBlock.amountCents).toBe(beforeBlock.amountCents);
     expect(afterBlock.description).toBe(beforeBlock.description);
@@ -145,27 +120,21 @@ describe("blockUndoInvoiceUpdate", () => {
 
   it("throws UndoNotEligibleError for non-existent action log", async () => {
     await expect(
-      blockUndoInvoiceUpdate({ actionLogId: "nonexistent-id", prisma }),
+      blockUndoInvoiceUpdate({ actionLogId: "nonexistent-id" }),
     ).rejects.toBeInstanceOf(UndoNotEligibleError);
   });
 
   it("throws UndoInvoiceMissingError when invoice was deleted", async () => {
     const firstAccount = await getFirstAccountId();
-    const update = await updateInvoiceWithLog(
-      {
-        command: "Mark INV-2026-1047 as paid.",
-        invoiceNumber: "INV-2026-1047",
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
+    const update = await updateInvoiceWithLog({
+      command: "Mark INV-2026-1047 as paid.",
+      invoiceNumber: "INV-2026-1047",
+      changes: { status: "Paid" },
+    });
 
     const targetId = update.invoice.id;
-    // Remove action log FK, then delete invoice
-    await prisma.actionLog.delete({ where: { id: update.actionLogId } });
-    await prisma.invoice.delete({ where: { id: targetId } });
+    await testData.invoices.deleteById(targetId, update.invoice.version);
 
-    // Re-create action log pointing to now-deleted invoice
     const snapJson = JSON.stringify({
       schemaVersion: 1,
       invoiceNumber: "INV-2026-1047",
@@ -176,89 +145,80 @@ describe("blockUndoInvoiceUpdate", () => {
       issuedAt: "2026-07-01",
       dueAt: "2026-07-22",
     });
-    const newLog = await prisma.actionLog.create({
-      data: {
-        command: "test",
-        actionType: "UPDATE_INVOICE",
-        entityType: "Invoice",
-        targetId,
-        entityLabel: "INV-2026-1047",
-        beforeState: snapJson,
-        afterState: snapJson,
-        versionAtExecution: 2,
-        status: "EXECUTED",
-        undoAvailable: true,
-      },
+    const newLogId = newId();
+    const newLog = ActionLogRepository.toItem({
+      id: newLogId,
+      command: "test",
+      actionType: "UPDATE_INVOICE",
+      entityTypeValue: "Invoice",
+      targetId,
+      entityLabel: "INV-2026-1047",
+      beforeState: snapJson,
+      afterState: snapJson,
+      versionAtExecution: 2,
+      status: "EXECUTED",
+      undoAvailable: true,
+      failureReason: null,
+      createdAt: new Date(),
+      revertedAt: null,
     });
+    await testData.actionLogs.create(newLog);
 
     await expect(
-      blockUndoInvoiceUpdate({ actionLogId: newLog.id, prisma }),
+      blockUndoInvoiceUpdate({ actionLogId: newLog.id }),
     ).rejects.toBeInstanceOf(UndoInvoiceMissingError);
   });
 
   it("throws UndoNotEligibleError when log is already REVERTED", async () => {
-    const update = await updateInvoiceWithLog(
-      {
-        command: "Mark INV-2026-1047 as paid.",
-        invoiceNumber: "INV-2026-1047",
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
+    const update = await updateInvoiceWithLog({
+      command: "Mark INV-2026-1047 as paid.",
+      invoiceNumber: "INV-2026-1047",
+      changes: { status: "Paid" },
+    });
 
-    await prisma.actionLog.update({
-      where: { id: update.actionLogId },
-      data: { status: "REVERTED" },
+    await testData.actionLogs.updateById(update.actionLogId, {
+      status: "REVERTED",
     });
 
     await expect(
-      blockUndoInvoiceUpdate({ actionLogId: update.actionLogId, prisma }),
+      blockUndoInvoiceUpdate({ actionLogId: update.actionLogId }),
     ).rejects.toBeInstanceOf(UndoNotEligibleError);
   });
 
   it("throws UndoNotEligibleError when log is already REVERT_BLOCKED", async () => {
-    const update = await updateInvoiceWithLog(
-      {
-        command: "Mark INV-2026-1047 as paid.",
-        invoiceNumber: "INV-2026-1047",
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
+    const update = await updateInvoiceWithLog({
+      command: "Mark INV-2026-1047 as paid.",
+      invoiceNumber: "INV-2026-1047",
+      changes: { status: "Paid" },
+    });
 
-    await prisma.actionLog.update({
-      where: { id: update.actionLogId },
-      data: { status: "REVERT_BLOCKED", undoAvailable: false },
+    await testData.actionLogs.updateById(update.actionLogId, {
+      status: "REVERT_BLOCKED",
+      undoAvailable: false,
     });
 
     await expect(
-      blockUndoInvoiceUpdate({ actionLogId: update.actionLogId, prisma }),
+      blockUndoInvoiceUpdate({ actionLogId: update.actionLogId }),
     ).rejects.toBeInstanceOf(UndoNotEligibleError);
   });
 
   it("handles null afterState in comparison data", async () => {
-    const update = await updateInvoiceWithLog(
-      {
-        command: "Mark INV-2026-1047 as paid.",
-        invoiceNumber: "INV-2026-1047",
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
-
-    await prisma.actionLog.update({
-      where: { id: update.actionLogId },
-      data: { afterState: null },
+    const update = await updateInvoiceWithLog({
+      command: "Mark INV-2026-1047 as paid.",
+      invoiceNumber: "INV-2026-1047",
+      changes: { status: "Paid" },
     });
 
-    await prisma.invoice.update({
-      where: { id: update.invoice.id },
-      data: { amountCents: 1125000, version: 3 },
+    await testData.actionLogs.updateById(update.actionLogId, {
+      afterState: null,
+    });
+
+    await testData.invoices.updateById(update.invoice.id, update.invoice.version, {
+      amountCents: 1125000,
     });
 
     const blocked = await blockUndoInvoiceUpdate({
       actionLogId: update.actionLogId,
-      prisma,
     });
 
     expect(blocked.comparison.beforeOubio.length).toBeGreaterThan(0);
@@ -268,74 +228,59 @@ describe("blockUndoInvoiceUpdate", () => {
   });
 });
 
-// ── blockUndoInvoiceCreate ──
-
 describe("blockUndoInvoiceCreate", () => {
   it("marks create log REVERT_BLOCKED when invoice was edited after creation", async () => {
-    const created = await createInvoiceWithLog(
-      {
-        command: "Create test invoice",
-        accountId: await getFirstAccountId(),
-        amountCents: 500000,
-        status: "Pending" as const,
-        issuedAt: "2026-07-15",
-        dueAt: "2026-08-15",
-        description: "Test create block",
-      },
-      { prisma },
-    );
+    const created = await createInvoiceWithLog({
+      command: "Create test invoice",
+      accountId: await getFirstAccountId(),
+      amountCents: 500000,
+      status: "Pending" as const,
+      issuedAt: "2026-07-15",
+      dueAt: "2026-08-15",
+      description: "Test create block",
+    });
 
-    // CRM edits after creation
-    await prisma.invoice.update({
-      where: { id: created.invoice.id },
-      data: { amountCents: 750000, version: 2 },
+    await testData.invoices.updateById(created.invoice.id, created.invoice.version, {
+      amountCents: 750000,
     });
 
     const blocked = await blockUndoInvoiceCreate({
       actionLogId: created.actionLogId,
-      prisma,
     });
 
     expect(blocked.entityType).toBe("Invoice");
     expect(blocked.expectedVersion).toBe(1);
     expect(blocked.currentVersion).toBe(2);
 
-    // Assert invoice still exists
-    const invoice = await prisma.invoice.findUniqueOrThrow({
-      where: { id: created.invoice.id },
-    });
+    const invoice = await testData.invoices.getById(created.invoice.id);
     expect(invoice).not.toBeNull();
 
-    // Assert log is blocked
-    const log = await prisma.actionLog.findUniqueOrThrow({
-      where: { id: created.actionLogId },
-    });
+    const log = await testData.actionLogs.getById(created.actionLogId);
+    if (!log) throw new Error("Expected log to exist");
     expect(log.status).toBe("REVERT_BLOCKED");
   });
 
   it("throws UndoNotEligibleError for non-existent action log", async () => {
     await expect(
-      blockUndoInvoiceCreate({ actionLogId: "nonexistent-id", prisma }),
+      blockUndoInvoiceCreate({ actionLogId: "nonexistent-id" }),
     ).rejects.toBeInstanceOf(UndoNotEligibleError);
   });
 
   it("throws UndoNotEligibleError for non-create action type", async () => {
-    const update = await updateInvoiceWithLog(
-      {
-        command: "Mark INV-2026-1047 as paid.",
-        invoiceNumber: "INV-2026-1047",
-        changes: { status: "Paid" },
-      },
-      { prisma },
-    );
+    const update = await updateInvoiceWithLog({
+      command: "Mark INV-2026-1047 as paid.",
+      invoiceNumber: "INV-2026-1047",
+      changes: { status: "Paid" },
+    });
 
-    await prisma.invoice.update({
-      where: { id: update.invoice.id },
-      data: { amountCents: 999900, version: 3 },
+    await testData.invoices.updateById(update.invoice.id, update.invoice.version, {
+      amountCents: 999900,
     });
 
     await expect(
-      blockUndoInvoiceCreate({ actionLogId: update.actionLogId, prisma }),
+      blockUndoInvoiceCreate({ actionLogId: update.actionLogId }),
     ).rejects.toBeInstanceOf(UndoNotEligibleError);
   });
 });
+
+void utcMidnightFromDateOnly;

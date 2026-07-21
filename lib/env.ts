@@ -12,7 +12,11 @@ const optionalNonEmptyString = z.preprocess(
 
 const envSchema = z
   .object({
-    DATABASE_URL: z.string().min(1).default("file:./dev.db"),
+    AWS_REGION: z.string().min(1).default("us-east-1"),
+    AWS_ACCESS_KEY_ID: optionalNonEmptyString,
+    AWS_SECRET_ACCESS_KEY: optionalNonEmptyString,
+    DYNAMODB_TABLE_NAME: z.string().min(1).default("oubio-demo"),
+    DYNAMODB_ENDPOINT: optionalNonEmptyString,
     DEMO_MODE: booleanStringSchema.default("true"),
     FOUNDER_SANDBOX: booleanStringSchema.default("false"),
     DEMO_NOW: z.string().datetime({ offset: true }).default(DEFAULT_DEMO_NOW),
@@ -40,14 +44,12 @@ export function parseEnv(
   source: Readonly<Record<string, string | undefined>> = process.env,
 ): Env {
   const result = envSchema.safeParse(source);
-
   if (!result.success) {
     const messages = result.error.issues.map(
       (issue) => `  ${issue.path.join(".")}: ${issue.message}`,
     );
     throw new Error(`Invalid environment configuration:\n${messages.join("\n")}`);
   }
-
   return result.data;
 }
 
@@ -70,4 +72,12 @@ export function isFounderSandbox(): boolean {
 
 export function getDemoNow(): Date {
   return new Date(getEnv().DEMO_NOW);
+}
+
+export function getDynamoTableName(): string {
+  return getEnv().DYNAMODB_TABLE_NAME;
+}
+
+export function getAwsRegion(): string {
+  return getEnv().AWS_REGION;
 }

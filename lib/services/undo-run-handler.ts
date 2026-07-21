@@ -7,11 +7,11 @@ import {
 import {
   undoLast,
   undoInvoiceUpdate,
-  undoInvoiceCreate,
   UndoNotEligibleError,
   UndoConcurrentChangeError,
   type UndoResult,
 } from "@/lib/services/invoice-undo";
+import { undoInvoiceCreate } from "@/lib/services/invoice-undo-create";
 import {
   blockUndoInvoiceUpdate,
   blockUndoInvoiceCreate,

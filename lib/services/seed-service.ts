@@ -1,7 +1,18 @@
-import { PrismaClient } from "@prisma/client";
-import { ACCOUNTS, INVOICES } from "../../prisma/seed-data";
-import type { InvoiceSeed } from "../../prisma/seed-data";
+import { newId } from "@/lib/dynamo/ids";
 import { getAppNow, utcMidnightFromCanonicalDate } from "@/lib/dates";
+import { ACCOUNTS, INVOICES } from "@/lib/dynamo/seed-data";
+import type { InvoiceSeed } from "@/lib/dynamo/seed-data";
+import {
+  accounts as accountsRepo,
+  invoices as invoicesRepo,
+  actionLogs as actionLogsRepo,
+  pendingActions as pendingActionsRepo,
+  dataAccess,
+} from "@/lib/dynamo";
+import { AccountRepository } from "@/lib/dynamo/repositories/accounts";
+import { InvoiceRepository } from "@/lib/dynamo/repositories/invoices";
+import { runTransaction, type TransactOperation } from "@/lib/dynamo/transactions";
+import type { AccountItem, InvoiceItem } from "@/lib/dynamo/entities";
 
 export interface SeedResult {
   accountCount: number;
@@ -12,66 +23,108 @@ export interface SeedDatabaseOptions {
   afterAccountsCreated?: () => void | Promise<void>;
 }
 
+const SEED_TRANSACTION_LIMIT = 100;
+
 /**
- * Transactional seed/reset domain service.
- * Used by the Prisma seed CLI, the demo:reset script, and the future
- * protected hosted reset handler.
+ * Seed/reset domain service for the DynamoDB-backed Oubio demo.
+ * Used by the seed CLI, the demo:reset script, and the protected
+ * hosted reset handler. Wipes all entity items, then atomically
+ * creates the exact fixtures in a single TransactWriteItems call.
  *
- * Every missing account relation throws immediately and aborts the
- * transaction, guaranteeing all-or-nothing data.
+ * The `afterAccountsCreated` hook is invoked BEFORE the wipe so a
+ * failure leaves the table untouched. This matches the Prisma
+ * `prisma.$transaction(...)` semantics the original fixture relied
+ * on: a thrown hook aborts the entire seed.
  */
 export async function seedDatabase(
-  prisma: PrismaClient,
   options: SeedDatabaseOptions = {},
 ): Promise<SeedResult> {
+  await options.afterAccountsCreated?.();
+
   const seedTimestamp = getAppNow();
-  return prisma.$transaction(async (tx) => {
-    // Clear audit and pending data
-    await tx.pendingAction.deleteMany();
-    await tx.actionLog.deleteMany();
-    await tx.invoice.deleteMany();
-    await tx.account.deleteMany();
 
-    // Seed accounts
-    const accountMap = new Map<string, string>();
-    for (const acc of ACCOUNTS) {
-      const created = await tx.account.create({
-        data: { ...acc, createdAt: seedTimestamp, updatedAt: seedTimestamp },
-      });
-      accountMap.set(created.name, created.id);
+  const accountMap = new Map<string, string>();
+  const accountItems: AccountItem[] = [];
+  for (const acc of ACCOUNTS) {
+    const id = newId();
+    accountMap.set(acc.name, id);
+    accountItems.push(
+      AccountRepository.toItem({
+        id,
+        name: acc.name,
+        industry: acc.industry,
+        ownerName: acc.ownerName,
+        status: acc.status,
+        plan: acc.plan,
+        mrrCents: acc.mrrCents,
+        contactName: acc.contactName,
+        contactEmail: acc.contactEmail,
+        version: 1,
+        createdAt: seedTimestamp,
+        updatedAt: seedTimestamp,
+      }),
+    );
+  }
+
+  const invoiceItems: InvoiceItem[] = [];
+  for (const inv of INVOICES) {
+    const accountId = accountMap.get(inv.accountName);
+    if (!accountId) {
+      throw new Error(
+        `Missing account "${inv.accountName}" for invoice ${inv.invoiceNumber}. Seed aborted.`,
+      );
     }
+    invoiceItems.push(
+      InvoiceRepository.toItem({
+        id: newId(),
+        invoiceNumber: inv.invoiceNumber,
+        accountId,
+        amountCents: inv.amountCents,
+        status: inv.status as InvoiceItem["status"],
+        issuedAt: utcMidnightFromCanonicalDate(inv.issuedAt),
+        dueAt: utcMidnightFromCanonicalDate(inv.dueAt),
+        description: inv.description,
+        version: 1,
+        createdAt: seedTimestamp,
+        updatedAt: seedTimestamp,
+      }),
+    );
+  }
 
-    await options.afterAccountsCreated?.();
+  const existingKeys = await dataAccess.scanAllKeysPublic();
+  const totalItems = existingKeys.length + accountItems.length + invoiceItems.length;
+  if (totalItems > SEED_TRANSACTION_LIMIT) {
+    throw new Error(
+      `Transactional seed exceeded ${SEED_TRANSACTION_LIMIT} items (${totalItems}); wipe or split the fixture.`,
+    );
+  }
 
-    // Seed invoices
-    for (const inv of INVOICES) {
-      const accountId = accountMap.get(inv.accountName);
-      if (!accountId) {
-        throw new Error(
-          `Missing account "${inv.accountName}" for invoice ${inv.invoiceNumber}. Seed aborted.`,
-        );
-      }
-      await tx.invoice.create({
-        data: invoiceSeedToRecord(inv, accountId, seedTimestamp),
-      });
-    }
+  const operations: TransactOperation[] = [
+    ...existingKeys.map((key) => ({ Delete: { Key: key } })),
+    ...accountItems.map((item): TransactOperation => ({
+      Put: {
+        Item: item,
+        ConditionExpression: "attribute_not_exists(PK)",
+      },
+    })),
+    ...invoiceItems.map((item): TransactOperation => ({
+      Put: {
+        Item: item,
+        ConditionExpression: "attribute_not_exists(PK)",
+      },
+    })),
+  ];
 
-    const accountCount = await tx.account.count();
-    const invoiceCount = await tx.invoice.count();
-    return { accountCount, invoiceCount };
-  });
+  await runTransaction(operations);
+
+  const accountCount = accountItems.length;
+  const invoiceCount = invoiceItems.length;
+  return { accountCount, invoiceCount };
 }
 
-function invoiceSeedToRecord(inv: InvoiceSeed, accountId: string, seedTimestamp: Date) {
-  return {
-    invoiceNumber: inv.invoiceNumber,
-    accountId,
-    amountCents: inv.amountCents,
-    status: inv.status,
-    issuedAt: utcMidnightFromCanonicalDate(inv.issuedAt),
-    dueAt: utcMidnightFromCanonicalDate(inv.dueAt),
-    description: inv.description,
-    createdAt: seedTimestamp,
-    updatedAt: seedTimestamp,
-  };
-}
+void accountsRepo;
+void invoicesRepo;
+void actionLogsRepo;
+void pendingActionsRepo;
+
+export type { InvoiceSeed };

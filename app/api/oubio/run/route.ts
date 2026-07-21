@@ -16,7 +16,6 @@ import {
   composeInvalidAmountDateSurface,
   composeMalformedPlannerSurface,
   composeConflictSurface,
-  composeAmbiguousInvoiceSurface,
   composeRecordNotFoundSurface,
   composeDatabaseFailureSurface,
   composeInvoiceDetailSurface,
@@ -25,9 +24,8 @@ import {
 import { ok } from "@/lib/errors";
 import { planRequestSchema } from "@/lib/planner/request";
 import { PlannerInputError } from "@/lib/demo-parser";
-import { prisma } from "@/lib/db";
+import { accounts as accountsRepo, invoices as invoicesRepo } from "@/lib/dynamo";
 import {
-  InvoiceAmbiguousNumberError,
   InvoiceNoChangeError,
   InvoiceNotFoundError,
   InvoiceUpdateConflictError,
@@ -162,35 +160,31 @@ export async function POST(request: NextRequest) {
           invoiceNumber: plan.arguments.invoiceNumber,
           changes: plan.arguments.changes,
         });
-        const current = await prisma.invoice.findUnique({
-          where: { id: result.invoice.id },
-          include: { account: { select: { id: true, name: true } } },
-        });
+        const current = await invoicesRepo.getById(result.invoice.id);
+        const account = current ? await accountsRepo.getById(current.accountId) : null;
         doc = composeInvoiceUpdateReceiptSurface({
           invoice: {
             id: result.invoice.id,
             invoiceNumber: result.invoice.invoiceNumber,
             accountId: result.invoice.accountId,
-            accountName: current?.account.name ?? result.invoice.accountName,
+            accountName: account?.name ?? result.invoice.accountName,
             amountCents: result.invoice.amountCents,
             status: result.invoice.status,
-            issuedAt: result.invoice.issuedAt.toISOString(),
-            dueAt: result.invoice.dueAt.toISOString(),
+            issuedAt: result.invoice.issuedAt,
+            dueAt: result.invoice.dueAt,
             description: result.invoice.description,
             version: result.invoice.version,
           },
           before: result.before,
           actionLogId: result.actionLogId,
           noChange: result.noChange,
-          issuedAtDisplay: formatDate(result.invoice.issuedAt),
-          dueAtDisplay: formatDate(result.invoice.dueAt),
+          issuedAtDisplay: formatDate(new Date(result.invoice.issuedAt)),
+          dueAtDisplay: formatDate(new Date(result.invoice.dueAt)),
           executedAt: getAppNow().toISOString(),
         });
-      } catch (error) {
+      } catch (error: unknown) {
         if (error instanceof InvoiceNotFoundError) {
           doc = composeRecordNotFoundSurface(error.invoiceNumber);
-        } else if (error instanceof InvoiceAmbiguousNumberError) {
-          doc = composeAmbiguousInvoiceSurface(error.invoiceNumber);
         } else if (error instanceof InvoiceUpdateConflictError) {
           doc = composeConflictSurface(`INV-${plan.arguments.invoiceNumber}`);
         } else if (error instanceof InvoiceNoChangeError) {

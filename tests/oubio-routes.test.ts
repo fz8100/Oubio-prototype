@@ -1,17 +1,16 @@
-import { PrismaClient } from "@prisma/client";
 import { NextRequest } from "next/server";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { POST as planOubio } from "@/app/api/oubio/plan/route";
 import { POST as runOubio } from "@/app/api/oubio/run/route";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
 import { apiResponseSchema } from "@/lib/errors";
 import { plannerResultSchema } from "@/lib/planner/schema";
 import { seedDatabase } from "@/lib/services/seed-service";
+import { testData } from "@/tests/test-data";
 
-const prisma = new PrismaClient();
-
-beforeEach(async () => seedDatabase(prisma));
-afterAll(async () => prisma.$disconnect());
+beforeEach(async () => {
+  await seedDatabase();
+});
 
 async function run(request: unknown) {
   return runOubio(
@@ -38,8 +37,8 @@ describe("Oubio query route", () => {
       expect(table?.type === "data_table" && table.rows).toHaveLength(5);
       expect(table?.type === "data_table" && table.footer?.value).toBe("$29,600");
     }
-    await expect(prisma.actionLog.count()).resolves.toBe(0);
-    await expect(prisma.pendingAction.count()).resolves.toBe(0);
+    await expect(testData.actionLogs.countAll()).resolves.toBe(0);
+    await expect(testData.pendingActions.listAll()).resolves.toHaveLength(0);
   });
 
   it("renders Scenario B with a strict threshold and exact records", async () => {
@@ -208,7 +207,9 @@ describe("Oubio query route", () => {
         (field) => field.label.toLowerCase().includes("status") && field.after === "Paid",
       ),
     ).toBe(true);
-    expect(prisma.invoice.findUnique).toBeDefined();
+    const updated = await testData.invoices.findByNumber("INV-2026-1047");
+    expect(updated?.status).toBe("Paid");
+    expect(updated?.version).toBe(2);
   });
 
   it("Scenario E renders an error surface for an unknown invoice", async () => {

@@ -1,6 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { GET as getAccounts } from "@/app/api/accounts/route";
 import { GET as getAccount } from "@/app/api/accounts/[id]/route";
@@ -9,12 +8,18 @@ import { GET as getInvoices } from "@/app/api/invoices/route";
 import { PATCH as patchInvoice } from "@/app/api/invoices/[id]/route";
 import { apiResponseSchema } from "@/lib/errors";
 import { seedDatabase } from "@/lib/services/seed-service";
+import { testData } from "./test-data";
+import { newId } from "@/lib/dynamo/ids";
+import { ActionLogRepository } from "@/lib/dynamo/repositories/action-logs";
+import { utcMidnightFromDateOnly } from "@/lib/dates";
 
-const prisma = new PrismaClient();
 const envelopeSchema = apiResponseSchema(z.unknown());
 
-beforeEach(async () => seedDatabase(prisma));
-afterAll(async () => prisma.$disconnect());
+beforeEach(async () => seedDatabase());
+afterAll(async () => {
+  // The DynamoDB document client uses internal connection pooling; no
+  // explicit close hook is required between test runs.
+});
 
 describe("GET API boundaries", () => {
   it.each([
@@ -62,15 +67,14 @@ describe("GET API boundaries", () => {
 
 describe("PATCH account API", () => {
   it("increments one version, rejects a stale replay, and writes no action log", async () => {
-    const account = await prisma.account.findFirstOrThrow({
-      where: { name: "Acme Robotics" },
-    });
+    const account = await testData.accounts.findByName("Acme Robotics");
+    if (!account) throw new Error("Expected Acme Robotics in fixture");
     const payload = {
       name: "Acme Robotics Updated",
       industry: account.industry,
       ownerName: account.ownerName,
-      status: "Active",
-      plan: "Scale",
+      status: "Active" as const,
+      plan: "Scale" as const,
       mrrCents: 13_000_00,
       contactName: account.contactName,
       contactEmail: account.contactEmail,
@@ -107,13 +111,16 @@ describe("PATCH account API", () => {
     expect(staleBody.ok).toBe(false);
     if (!staleBody.ok) expect(staleBody.error.code).toBe("CONFLICT");
 
-    const stored = await prisma.account.findUniqueOrThrow({ where: { id: account.id } });
+    const stored = await testData.accounts.getById(account.id);
+    if (!stored) throw new Error("Expected stored account to exist");
     expect(stored).toMatchObject({ name: "Acme Robotics Updated", version: 2 });
-    await expect(prisma.actionLog.count()).resolves.toBe(0);
+    await expect(testData.actionLogs.countAll()).resolves.toBe(0);
   });
 
   it("rejects unknown, whitespace-only, invalid email, and unsafe money fields", async () => {
-    const account = await prisma.account.findFirstOrThrow();
+    const all = await testData.accounts.listAll();
+    const account = all[0];
+    if (!account) throw new Error("Expected at least one account");
     const invalidBodies = [
       { unknown: true },
       {
@@ -155,24 +162,29 @@ describe("PATCH account API", () => {
 
 describe("PATCH invoice API", () => {
   it("performs the exact Scenario F manual edit after a newer Oubio action", async () => {
-    const invoice = await prisma.invoice.findUniqueOrThrow({
-      where: { invoiceNumber: "INV-2026-1047" },
+    const invoice = await testData.invoices.findByNumber("INV-2026-1047");
+    if (!invoice) throw new Error("Expected INV-2026-1047 in fixture");
+    await testData.invoices.updateById(invoice.id, invoice.version, { status: "Paid" });
+    const manualLog = ActionLogRepository.toItem({
+      id: newId(),
+      command: "Mark invoice INV-2026-1047 as paid.",
+      actionType: "UPDATE_INVOICE",
+      entityTypeValue: "Invoice",
+      targetId: invoice.id,
+      entityLabel: invoice.invoiceNumber,
+      beforeState: null,
+      afterState: null,
+      versionAtExecution: 2,
+      status: "EXECUTED",
+      undoAvailable: false,
+      failureReason: null,
+      createdAt: new Date(),
+      revertedAt: null,
     });
-    await prisma.invoice.update({
-      where: { id: invoice.id },
-      data: { status: "Paid", version: 2 },
-    });
-    await prisma.actionLog.create({
-      data: {
-        command: "Mark invoice INV-2026-1047 as paid.",
-        actionType: "MARK_INVOICE_PAID",
-        entityType: "Invoice",
-        targetId: invoice.id,
-        entityLabel: invoice.invoiceNumber,
-        versionAtExecution: 2,
-        status: "EXECUTED",
-      },
-    });
+    await testData.actionLogs.create(manualLog);
+
+    const updated = await testData.invoices.getById(invoice.id);
+    if (!updated) throw new Error("Expected invoice after manual update");
 
     const response = await patchInvoice(
       new NextRequest(`http://localhost/api/invoices/${invoice.id}`, {
@@ -184,7 +196,7 @@ describe("PATCH invoice API", () => {
           status: "Paid",
           issuedAt: "2026-07-01",
           dueAt: "2026-07-22",
-          expectedVersion: 2,
+          expectedVersion: updated.version,
         }),
       }),
       { params: Promise.resolve({ id: invoice.id }) },
@@ -198,10 +210,13 @@ describe("PATCH invoice API", () => {
         invoiceNumber: "INV-2026-1047",
         amountCents: 1_125_000,
         status: "Paid",
-        version: 3,
+        version: updated.version + 1,
       });
     }
-    await expect(prisma.actionLog.count()).resolves.toBe(1);
+    await expect(testData.actionLogs.countAll()).resolves.toBe(1);
+
+    const afterFirst = await testData.invoices.getById(invoice.id);
+    if (!afterFirst) throw new Error("Expected invoice to exist after first patch");
 
     const stale = await patchInvoice(
       new NextRequest(`http://localhost/api/invoices/${invoice.id}`, {
@@ -213,22 +228,26 @@ describe("PATCH invoice API", () => {
           status: "Pending",
           issuedAt: "2026-07-01",
           dueAt: "2026-07-22",
-          expectedVersion: 2,
+          expectedVersion: afterFirst.version - 1,
         }),
       }),
       { params: Promise.resolve({ id: invoice.id }) },
     );
     expect(stale.status).toBe(409);
-    await expect(
-      prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id } }),
-    ).resolves.toMatchObject({ amountCents: 1_125_000, status: "Paid", version: 3 });
+    await expect(testData.invoices.getById(invoice.id)).resolves.toMatchObject({
+      amountCents: 1_125_000,
+      status: "Paid",
+      version: afterFirst.version,
+    });
   });
 
   it.each([
     { issuedAt: "2026-02-30", dueAt: "2026-07-22" },
     { issuedAt: "2026-07-23", dueAt: "2026-07-22" },
   ])("rejects invalid date relationships: %o", async ({ issuedAt, dueAt }) => {
-    const invoice = await prisma.invoice.findFirstOrThrow();
+    const all = await testData.invoices.listAll();
+    const invoice = all[0];
+    if (!invoice) throw new Error("Expected at least one invoice");
     const response = await patchInvoice(
       new NextRequest(`http://localhost/api/invoices/${invoice.id}`, {
         method: "PATCH",
@@ -248,7 +267,9 @@ describe("PATCH invoice API", () => {
   });
 
   it("rejects a missing account and preserves the invoice", async () => {
-    const invoice = await prisma.invoice.findFirstOrThrow();
+    const all = await testData.invoices.listAll();
+    const invoice = all[0];
+    if (!invoice) throw new Error("Expected at least one invoice");
     const response = await patchInvoice(
       new NextRequest(`http://localhost/api/invoices/${invoice.id}`, {
         method: "PATCH",
@@ -265,8 +286,13 @@ describe("PATCH invoice API", () => {
       { params: Promise.resolve({ id: invoice.id }) },
     );
     expect(response.status).toBe(400);
-    await expect(
-      prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id } }),
-    ).resolves.toMatchObject({ version: invoice.version, accountId: invoice.accountId });
+    const after = await testData.invoices.getById(invoice.id);
+    if (!after) throw new Error("Expected invoice to still exist");
+    expect(after).toMatchObject({
+      version: invoice.version,
+      accountId: invoice.accountId,
+    });
   });
 });
+
+void utcMidnightFromDateOnly;

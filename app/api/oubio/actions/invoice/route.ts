@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AppError, ok, toHttpError } from "@/lib/errors";
 import {
-  InvoiceAmbiguousNumberError,
   InvoiceNoChangeError,
   InvoiceNotFoundError,
   InvoiceUpdateConflictError,
@@ -40,16 +39,10 @@ export async function POST(request: NextRequest) {
         invoiceNumber,
         changes,
       });
-    } catch (error) {
+    } catch (error: unknown) {
       if (error instanceof InvoiceNotFoundError) {
         const err = toHttpError(
           new AppError("NOT_FOUND", `Invoice ${invoiceNumber} not found`),
-        );
-        return NextResponse.json(err.body, { status: err.status });
-      }
-      if (error instanceof InvoiceAmbiguousNumberError) {
-        const err = toHttpError(
-          new AppError("AMBIGUOUS", `Invoice number ${invoiceNumber} is ambiguous`),
         );
         return NextResponse.json(err.body, { status: err.status });
       }
@@ -76,16 +69,16 @@ export async function POST(request: NextRequest) {
         accountName: result.invoice.accountName,
         amountCents: result.invoice.amountCents,
         status: result.invoice.status,
-        issuedAt: result.invoice.issuedAt.toISOString(),
-        dueAt: result.invoice.dueAt.toISOString(),
+        issuedAt: result.invoice.issuedAt,
+        dueAt: result.invoice.dueAt,
         description: result.invoice.description,
         version: result.invoice.version,
       },
       before: result.before,
       actionLogId: result.actionLogId,
       noChange: result.noChange,
-      issuedAtDisplay: formatDate(result.invoice.issuedAt),
-      dueAtDisplay: formatDate(result.invoice.dueAt),
+      issuedAtDisplay: formatDate(new Date(result.invoice.issuedAt)),
+      dueAtDisplay: formatDate(new Date(result.invoice.dueAt)),
       executedAt: getAppNow().toISOString(),
     });
 

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { ok, toHttpError, validationError } from "@/lib/errors";
 import { getEnv } from "@/lib/env";
 import { seedDatabase } from "@/lib/services/seed-service";
-import { prisma } from "@/lib/db";
 
 /**
  * POST /api/oubio/reset
@@ -45,7 +44,7 @@ export async function POST(request: NextRequest) {
 
   try {
     resetInProgress = true;
-    await seedDatabase(prisma);
+    await seedDatabase();
 
     return NextResponse.json(
       ok({

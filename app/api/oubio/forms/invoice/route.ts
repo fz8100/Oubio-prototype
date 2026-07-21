@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { dateOnlySchema } from "@/lib/date-only";
 import { AppError, ok, toHttpError, validationError } from "@/lib/errors";
-import { prisma } from "@/lib/db";
+import { accounts } from "@/lib/dynamo";
 import { getInvoiceById } from "@/lib/queries/invoices";
 import {
   createInvoiceWithLog,
@@ -63,10 +63,7 @@ export async function POST(request: NextRequest) {
 
     const data = parsed.data;
 
-    const account = await prisma.account.findUnique({
-      where: { id: data.accountId },
-      select: { id: true, name: true },
-    });
+    const account = await accounts.getById(data.accountId);
     if (!account) {
       const err = toHttpError(validationError("Selected account does not exist"));
       return NextResponse.json(err.body, { status: err.status });
@@ -121,7 +118,7 @@ export async function POST(request: NextRequest) {
       actionLogId: result.actionLogId,
       issuedAtDisplay: formatDate(full.issuedAt),
       dueAtDisplay: formatDate(full.dueAt),
-      createdAt: result.invoice.createdAt.toISOString(),
+      createdAt: result.invoice.createdAt,
     });
 
     return NextResponse.json(

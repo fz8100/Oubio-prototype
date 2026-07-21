@@ -12,7 +12,6 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./tests/setup.ts"],
     globalSetup: ["./tests/global-setup.ts"],
-    env: { DATABASE_URL: "file:./vitest.db" },
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
     fileParallelism: false,
   },

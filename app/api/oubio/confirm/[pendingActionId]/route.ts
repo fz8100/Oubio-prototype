@@ -21,7 +21,7 @@ import {
   composeDatabaseFailureSurface,
 } from "@/lib/canvas/composers";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
-import { prisma } from "@/lib/db";
+import { pendingActions } from "@/lib/dynamo";
 
 function safeDoc(doc: unknown): unknown {
   const validated = canvasDocumentSchema.safeParse(doc);
@@ -64,32 +64,21 @@ export async function POST(
     return NextResponse.json(ok(validated));
   } catch (error) {
     if (error instanceof DeletePendingVersionChangedError) {
+      const id = parseRouteId((await params).pendingActionId);
       let entityLabel = "invoice";
       try {
-        const pending = await prisma.pendingAction.findUnique({
-          where: { id: parseRouteId((await params).pendingActionId) },
-        });
+        const pending = await pendingActions.getById(id);
         if (pending) entityLabel = pending.entityLabel;
       } catch {
         // Use default
       }
-      return NextResponse.json(
-        ok(
-          safeDoc(
-            composeRecordChanged(
-              parseRouteId((await params).pendingActionId),
-              entityLabel,
-            ),
-          ),
-        ),
-      );
+      return NextResponse.json(ok(safeDoc(composeRecordChanged(id, entityLabel))));
     }
     if (error instanceof DeletePendingExpiredError) {
+      const id = parseRouteId((await params).pendingActionId);
       let entityLabel = "invoice";
       try {
-        const pending = await prisma.pendingAction.findUnique({
-          where: { id: parseRouteId((await params).pendingActionId) },
-        });
+        const pending = await pendingActions.getById(id);
         if (pending) entityLabel = pending.entityLabel;
       } catch {
         // Use default
@@ -97,11 +86,10 @@ export async function POST(
       return NextResponse.json(ok(composePendingExpiredSurface(entityLabel)));
     }
     if (error instanceof DeletePendingAlreadyUsedError) {
+      const id = parseRouteId((await params).pendingActionId);
       let entityLabel = "invoice";
       try {
-        const pending = await prisma.pendingAction.findUnique({
-          where: { id: parseRouteId((await params).pendingActionId) },
-        });
+        const pending = await pendingActions.getById(id);
         if (pending) entityLabel = pending.entityLabel;
       } catch {
         // Use default

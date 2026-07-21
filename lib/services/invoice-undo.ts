@@ -1,10 +1,15 @@
-import { Prisma, type PrismaClient } from "@prisma/client";
-import { prisma as defaultPrisma } from "@/lib/db";
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from "@aws-sdk/client-dynamodb";
+import { inverseIso } from "@/lib/dynamo/dates";
+import { runTransaction, TransactionConflictError } from "@/lib/dynamo/transactions";
+import { actionLogs, invoices, accounts } from "@/lib/dynamo";
 import { invoiceSnapshotSchema } from "@/lib/snapshots/schema";
-import { utcMidnightFromDateOnly, serializeDateOnly } from "@/lib/dates";
+import { utcMidnightFromDateOnly, getAppNow } from "@/lib/dates";
+import { isConditionalCheckFailed, toAppError } from "@/lib/dynamo/errors";
 import type { InvoiceSnapshot } from "@/lib/snapshots/schema";
-
-// ── Types ──
+import type { ActionLogItem } from "@/lib/dynamo/entities";
 
 export interface UndoResult {
   actionLogId: string;
@@ -49,8 +54,6 @@ export interface UndoLastResult {
   actionType: string;
 }
 
-// ── Errors ──
-
 export class UndoNotEligibleError extends Error {
   constructor(reason: string) {
     super(`Undo not eligible: ${reason}`);
@@ -86,8 +89,6 @@ export class UndoInvoiceMissingError extends UndoNotEligibleError {
   }
 }
 
-// ── Helpers ──
-
 export function parseSnapshot(raw: string | null): InvoiceSnapshot {
   if (!raw) throw new UndoSnapshotMalformedError();
   try {
@@ -115,34 +116,33 @@ const FIELD_LABEL: Record<string, string> = {
   description: "Description",
 };
 
-// ── undo_last ──
-
 export interface UndoLastOptions {
   entityType?: string;
   actionType?: string;
-  prisma?: PrismaClient;
 }
 
 export async function undoLast(
   options: UndoLastOptions = {},
 ): Promise<UndoLastResult | null> {
-  const client = options.prisma ?? defaultPrisma;
-  const where: Record<string, unknown> = {
-    status: "EXECUTED",
-    undoAvailable: true,
-  };
-  if (options.entityType) where.entityType = options.entityType;
-  if (options.actionType) where.actionType = options.actionType;
-
-  const log = await client.actionLog.findFirst({
-    where: where as Prisma.ActionLogWhereInput,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  const entityTypeValue =
+    options.entityType === "Account"
+      ? "Account"
+      : options.entityType === "Invoice"
+        ? "Invoice"
+        : undefined;
+  const actionType = options.actionType as
+    "CREATE_INVOICE" | "UPDATE_INVOICE" | "DELETE_INVOICE" | undefined;
+  const log = await actionLogs.findLastUndoable({
+    entityTypeValue,
+    actionType,
   });
   if (!log) return null;
-  return { actionLogId: log.id, entityType: log.entityType, actionType: log.actionType };
+  return {
+    actionLogId: log.id,
+    entityType: log.entityTypeValue,
+    actionType: log.actionType,
+  };
 }
-
-// ── Validation ──
 
 export function validateEligible(actionLog: {
   status: string;
@@ -156,158 +156,129 @@ export function validateEligible(actionLog: {
     throw new UndoNotEligibleError("Missing version at execution");
 }
 
-// ── Update undo ──
-
 export interface UndoInvoiceUpdateOptions {
   actionLogId: string;
-  prisma?: PrismaClient;
 }
 
 export async function undoInvoiceUpdate(
   options: UndoInvoiceUpdateOptions,
 ): Promise<UndoResult> {
-  const client = options.prisma ?? defaultPrisma;
-  return client.$transaction(async (tx) => {
-    const log = await tx.actionLog.findUnique({
-      where: { id: options.actionLogId },
+  const log = await actionLogs.getById(options.actionLogId);
+  if (!log) throw new UndoNotEligibleError("Action log not found");
+  validateEligible(log);
+  const snapshot = parseSnapshot(log.beforeState);
+
+  const current = await invoices.getById(log.targetId);
+  if (!current) throw new UndoInvoiceMissingError();
+  if (current.version !== log.versionAtExecution) throw new UndoConcurrentChangeError();
+
+  const restoredFields: UndoResult["restoredFields"] = [];
+  const restoredAt = getAppNow();
+  const restoredAtIso = restoredAt.toISOString();
+  const newVersion = current.version + 1;
+
+  const fromDate = utcMidnightFromDateOnly(snapshot.issuedAt);
+  const toDate = utcMidnightFromDateOnly(snapshot.dueAt);
+
+  const updatedItem: Record<string, unknown> = {
+    ...current,
+    version: newVersion,
+    updatedAt: restoredAtIso,
+  };
+
+  function pushField(key: string, from: string, to: string) {
+    restoredFields.push({
+      label: FIELD_LABEL[key] ?? key,
+      from,
+      restoredTo: to,
     });
-    if (!log) throw new UndoNotEligibleError("Action log not found");
-    validateEligible(log);
+  }
 
-    const snapshot = parseSnapshot(log.beforeState);
+  if (current.accountId !== snapshot.accountId) {
+    updatedItem.accountId = snapshot.accountId;
+    pushField("accountId", current.accountId, snapshot.accountId);
+  }
+  if (current.amountCents !== snapshot.amountCents) {
+    updatedItem.amountCents = snapshot.amountCents;
+    pushField(
+      "amountCents",
+      centsDisplay(current.amountCents),
+      centsDisplay(snapshot.amountCents),
+    );
+  }
+  if (current.status !== snapshot.status) {
+    updatedItem.status = snapshot.status;
+    pushField("status", current.status, snapshot.status);
+  }
+  if (new Date(current.issuedAt).getTime() !== fromDate.getTime()) {
+    updatedItem.issuedAt = fromDate.toISOString();
+    pushField("issuedAt", current.issuedAt.slice(0, 10), snapshot.issuedAt);
+  }
+  if (new Date(current.dueAt).getTime() !== toDate.getTime()) {
+    updatedItem.dueAt = toDate.toISOString();
+    pushField("dueAt", current.dueAt.slice(0, 10), snapshot.dueAt);
+  }
+  if (current.description !== snapshot.description) {
+    updatedItem.description = snapshot.description;
+    pushField("description", current.description, snapshot.description);
+  }
 
-    const current = await tx.invoice.findUnique({
-      where: { id: log.targetId },
-      include: { account: { select: { id: true, name: true } } },
-    });
-    if (!current) throw new UndoInvoiceMissingError();
+  if (updatedItem.accountId !== undefined) {
+    const account = await accounts.getById(snapshot.accountId);
+    if (!account) throw new UndoAccountMissingError();
+  }
 
-    if (current.version !== log.versionAtExecution) throw new UndoConcurrentChangeError();
+  updatedItem.GSI1SK = `UPDATED#${inverseIso(restoredAt)}#NUM#${current.invoiceNumber}`;
+  updatedItem.GSI3SK = `UPDATED#${inverseIso(restoredAt)}#NUM#${current.invoiceNumber}`;
 
-    // Build restore data (mutable fields only)
-    const restoredFields: UndoResult["restoredFields"] = [];
-    const data: Record<string, unknown> = {};
-    const fromDate = utcMidnightFromDateOnly(snapshot.issuedAt);
-    const toDate = utcMidnightFromDateOnly(snapshot.dueAt);
+  try {
+    await runTransaction([
+      {
+        Put: {
+          Item: updatedItem as ActionLogItem & Record<string, unknown>,
+          ConditionExpression: "attribute_exists(PK) AND #v = :expectedVersion",
+          ExpressionAttributeNames: { "#v": "version" },
+          ExpressionAttributeValues: { ":expectedVersion": current.version },
+        },
+      },
+      {
+        Update: {
+          Key: { PK: log.PK, SK: log.SK },
+          UpdateExpression: "SET #st = :status, #ra = :revertedAt",
+          ExpressionAttributeNames: {
+            "#st": "status",
+            "#ra": "revertedAt",
+          },
+          ExpressionAttributeValues: {
+            ":status": "REVERTED",
+            ":revertedAt": restoredAtIso,
+          },
+        },
+      },
+    ]);
+  } catch (error) {
+    if (isUndoConflict(error)) throw new UndoConcurrentChangeError();
+    throw toAppError(error);
+  }
 
-    function pushField(key: string, from: string, to: string) {
-      restoredFields.push({
-        label: FIELD_LABEL[key] ?? key,
-        from,
-        restoredTo: to,
-      });
-    }
-
-    if (current.accountId !== snapshot.accountId) {
-      data.accountId = snapshot.accountId;
-      pushField("accountId", current.accountId, snapshot.accountId);
-    }
-    if (current.amountCents !== snapshot.amountCents) {
-      data.amountCents = snapshot.amountCents;
-      pushField(
-        "amountCents",
-        centsDisplay(current.amountCents),
-        centsDisplay(snapshot.amountCents),
-      );
-    }
-    if (current.status !== snapshot.status) {
-      data.status = snapshot.status;
-      pushField("status", current.status, snapshot.status);
-    }
-    if (current.issuedAt.getTime() !== fromDate.getTime()) {
-      data.issuedAt = fromDate;
-      pushField("issuedAt", serializeDateOnly(current.issuedAt), snapshot.issuedAt);
-    }
-    if (current.dueAt.getTime() !== toDate.getTime()) {
-      data.dueAt = toDate;
-      pushField("dueAt", serializeDateOnly(current.dueAt), snapshot.dueAt);
-    }
-    if (current.description !== snapshot.description) {
-      data.description = snapshot.description;
-      pushField("description", current.description, snapshot.description);
-    }
-
-    // Verify account still exists when restoring accountId
-    if (data.accountId !== undefined) {
-      const account = await tx.account.findUnique({
-        where: { id: snapshot.accountId },
-      });
-      if (!account) throw new UndoAccountMissingError();
-    }
-
-    data.version = current.version + 1;
-    const result = await tx.invoice.updateMany({
-      where: { id: current.id, version: current.version },
-      data,
-    });
-    if (result.count !== 1) throw new UndoConcurrentChangeError();
-
-    const now = new Date();
-    await tx.actionLog.update({
-      where: { id: log.id },
-      data: { status: "REVERTED", revertedAt: now },
-    });
-
-    return {
-      actionLogId: log.id,
-      entityId: current.id,
-      entityType: "Invoice",
-      entityLabel: current.invoiceNumber,
-      operation: "UPDATE",
-      restoredFields,
-      restoredVersion: current.version + 1,
-      restoredAt: now.toISOString(),
-    };
-  });
+  return {
+    actionLogId: log.id,
+    entityId: current.id,
+    entityType: "Invoice",
+    entityLabel: current.invoiceNumber,
+    operation: "UPDATE",
+    restoredFields,
+    restoredVersion: newVersion,
+    restoredAt: restoredAtIso,
+  };
 }
 
-// ── Create undo ──
-
-export interface UndoInvoiceCreateOptions {
-  actionLogId: string;
-  prisma?: PrismaClient;
-}
-
-export async function undoInvoiceCreate(
-  options: UndoInvoiceCreateOptions,
-): Promise<UndoResult> {
-  const client = options.prisma ?? defaultPrisma;
-  return client.$transaction(async (tx) => {
-    const log = await tx.actionLog.findUnique({
-      where: { id: options.actionLogId },
-    });
-    if (!log) throw new UndoNotEligibleError("Action log not found");
-    validateEligible(log);
-    if (log.actionType !== "CREATE_INVOICE")
-      throw new UndoNotEligibleError("Not a create action");
-
-    const current = await tx.invoice.findUnique({
-      where: { id: log.targetId },
-    });
-    if (!current) throw new UndoInvoiceMissingError();
-    if (current.version !== log.versionAtExecution) throw new UndoConcurrentChangeError();
-
-    await tx.invoice.delete({ where: { id: current.id } });
-
-    const now = new Date();
-    await tx.actionLog.update({
-      where: { id: log.id },
-      data: { status: "REVERTED", revertedAt: now },
-    });
-
-    return {
-      actionLogId: log.id,
-      entityId: current.id,
-      entityType: "Invoice",
-      entityLabel: current.invoiceNumber,
-      operation: "CREATE",
-      restoredFields: [
-        { label: "Invoice deleted", from: current.invoiceNumber, restoredTo: "—" },
-        { label: "Amount", from: centsDisplay(current.amountCents), restoredTo: "—" },
-        { label: "Status", from: current.status, restoredTo: "—" },
-      ],
-      restoredVersion: 0,
-      restoredAt: now.toISOString(),
-    };
-  });
+function isUndoConflict(error: unknown): boolean {
+  if (error instanceof TransactionConflictError) return true;
+  if (error instanceof TransactionCanceledException) {
+    const reasons = error.CancellationReasons ?? [];
+    return reasons.some((reason) => reason.Code === "ConditionalCheckFailed");
+  }
+  if (error instanceof ConditionalCheckFailedException) return true;
+  return isConditionalCheckFailed(error);
 }

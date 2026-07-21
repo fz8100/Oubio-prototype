@@ -1,4 +1,5 @@
-import { prisma } from "@/lib/db";
+import { invoices as invoicesRepo, accounts as accountsRepo } from "@/lib/dynamo";
+import type { InvoiceItem, InvoiceStatus } from "@/lib/dynamo/entities";
 import { z } from "zod";
 import { dateOnlySchema } from "@/lib/date-only";
 import { utcMidnightFromDateOnly, startOfFollowingUtcDayFromString } from "@/lib/dates";
@@ -44,107 +45,119 @@ export interface InvoiceRow {
   updatedAt: Date;
 }
 
-export async function listInvoices(filter: InvoiceFilter = {}): Promise<InvoiceRow[]> {
-  const where: Record<string, unknown> = {};
+function toRow(invoice: InvoiceItem, accountName: string): InvoiceRow {
+  return {
+    id: invoice.id,
+    invoiceNumber: invoice.invoiceNumber,
+    accountId: invoice.accountId,
+    accountName,
+    amountCents: invoice.amountCents,
+    status: invoice.status,
+    issuedAt: new Date(invoice.issuedAt),
+    dueAt: new Date(invoice.dueAt),
+    description: invoice.description,
+    version: invoice.version,
+    createdAt: new Date(invoice.createdAt),
+    updatedAt: new Date(invoice.updatedAt),
+  };
+}
 
+async function decorateWithAccount(
+  _items: InvoiceItem[],
+  accountIds: Set<string>,
+): Promise<Map<string, string>> {
+  if (accountIds.size === 0) return new Map();
+  const map = new Map<string, string>();
+  await Promise.all(
+    Array.from(accountIds).map(async (id) => {
+      const acc = await accountsRepo.getById(id);
+      if (acc) map.set(id, acc.name);
+    }),
+  );
+  return map;
+}
+
+function applyFilters(
+  items: InvoiceItem[],
+  filter: InvoiceFilter,
+  accountNameLookup: Map<string, string>,
+): InvoiceItem[] {
+  let result = items;
   if (filter.status) {
-    where.status = filter.status;
+    result = result.filter((inv) => inv.status === filter.status);
   }
-
   if (filter.minimumAmountCents !== undefined) {
-    where.amountCents = { gt: filter.minimumAmountCents };
+    const min = filter.minimumAmountCents;
+    result = result.filter((inv) => inv.amountCents > min);
   }
-
   if (filter.accountName) {
-    where.account = { name: { contains: filter.accountName } };
+    const needle = filter.accountName.toLowerCase();
+    result = result.filter((inv) => {
+      const name = accountNameLookup.get(inv.accountId) ?? "";
+      return name.toLowerCase().includes(needle);
+    });
   }
-
   if (filter.search) {
-    where.OR = [
-      { invoiceNumber: { contains: filter.search } },
-      { account: { name: { contains: filter.search } } },
-    ];
+    const needle = filter.search.toLowerCase();
+    result = result.filter((inv) => {
+      const name = accountNameLookup.get(inv.accountId) ?? "";
+      return (
+        inv.invoiceNumber.toLowerCase().includes(needle) ||
+        name.toLowerCase().includes(needle)
+      );
+    });
   }
-
   if (filter.dateFrom || filter.dateTo) {
-    const issuedAt: Record<string, Date> = {};
-    if (filter.dateFrom) {
-      issuedAt.gte = utcMidnightFromDateOnly(filter.dateFrom);
-    }
-    if (filter.dateTo) {
-      issuedAt.lt = startOfFollowingUtcDayFromString(filter.dateTo);
-    }
-    where.issuedAt = issuedAt;
+    result = result.filter((inv) => {
+      const issued = new Date(inv.issuedAt);
+      if (filter.dateFrom) {
+        const from = utcMidnightFromDateOnly(filter.dateFrom);
+        if (issued < from) return false;
+      }
+      if (filter.dateTo) {
+        const until = startOfFollowingUtcDayFromString(filter.dateTo);
+        if (issued >= until) return false;
+      }
+      return true;
+    });
   }
+  return result;
+}
 
-  const invoices = await prisma.invoice.findMany({
-    where: where as Record<string, unknown>,
-    include: { account: { select: { id: true, name: true } } },
-    orderBy: [{ createdAt: "desc" }, { invoiceNumber: "desc" }],
+function sortInvoices(items: InvoiceItem[]): InvoiceItem[] {
+  const sorted = [...items];
+  sorted.sort((left, right) => {
+    const createdDiff =
+      new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
+    if (createdDiff !== 0) return createdDiff;
+    return right.invoiceNumber.localeCompare(left.invoiceNumber);
   });
+  return sorted;
+}
 
-  return invoices.map((inv) => ({
-    id: inv.id,
-    invoiceNumber: inv.invoiceNumber,
-    accountId: inv.account.id,
-    accountName: inv.account.name,
-    amountCents: inv.amountCents,
-    status: inv.status,
-    issuedAt: inv.issuedAt,
-    dueAt: inv.dueAt,
-    description: inv.description,
-    version: inv.version,
-    createdAt: inv.createdAt,
-    updatedAt: inv.updatedAt,
-  }));
+export async function listInvoices(filter: InvoiceFilter = {}): Promise<InvoiceRow[]> {
+  const all = await invoicesRepo.listAll();
+  const accountIds = new Set(all.map((inv) => inv.accountId));
+  const accountNames = await decorateWithAccount(all, accountIds);
+  const filtered = applyFilters(all, filter, accountNames);
+  const sorted = sortInvoices(filtered);
+  return sorted.map((inv) => toRow(inv, accountNames.get(inv.accountId) ?? ""));
 }
 
 export async function getInvoiceById(id: string): Promise<InvoiceRow | null> {
-  const inv = await prisma.invoice.findUnique({
-    where: { id },
-    include: { account: { select: { id: true, name: true } } },
-  });
-
-  if (!inv) return null;
-
-  return {
-    id: inv.id,
-    invoiceNumber: inv.invoiceNumber,
-    accountId: inv.account.id,
-    accountName: inv.account.name,
-    amountCents: inv.amountCents,
-    status: inv.status,
-    issuedAt: inv.issuedAt,
-    dueAt: inv.dueAt,
-    description: inv.description,
-    version: inv.version,
-    createdAt: inv.createdAt,
-    updatedAt: inv.updatedAt,
-  };
+  const invoice = await invoicesRepo.getById(id);
+  if (!invoice) return null;
+  const account = await accountsRepo.getById(invoice.accountId);
+  return toRow(invoice, account?.name ?? "");
 }
 
 export async function getInvoiceByNumber(
   invoiceNumber: string,
 ): Promise<InvoiceRow | null> {
-  const inv = await prisma.invoice.findUnique({
-    where: { invoiceNumber },
-    include: { account: { select: { id: true, name: true } } },
-  });
-
-  if (!inv) return null;
-
-  return {
-    id: inv.id,
-    invoiceNumber: inv.invoiceNumber,
-    accountId: inv.account.id,
-    accountName: inv.account.name,
-    amountCents: inv.amountCents,
-    status: inv.status,
-    issuedAt: inv.issuedAt,
-    dueAt: inv.dueAt,
-    description: inv.description,
-    version: inv.version,
-    createdAt: inv.createdAt,
-    updatedAt: inv.updatedAt,
-  };
+  const invoice = await invoicesRepo.findByNumber(invoiceNumber);
+  if (!invoice) return null;
+  const account = await accountsRepo.getById(invoice.accountId);
+  return toRow(invoice, account?.name ?? "");
 }
+
+export type { InvoiceItem, InvoiceStatus };

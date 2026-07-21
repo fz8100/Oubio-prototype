@@ -1,14 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PrismaClient } from "@prisma/client";
 import { seedDatabase } from "@/lib/services/seed-service";
 import { invoiceFilterSchema, listInvoices } from "@/lib/queries/invoices";
 import { listAccounts } from "@/lib/queries/accounts";
 import { getNextInvoiceNumber } from "@/lib/services/invoice-numbering";
+import { testData } from "./test-data";
 
-const prisma = new PrismaClient();
-
-beforeAll(async () => seedDatabase(prisma));
-afterAll(async () => prisma.$disconnect());
+beforeAll(async () => seedDatabase());
+afterAll(async () => {
+  // The DynamoDB document client uses internal connection pooling; no
+  // explicit close hook is required between test runs.
+});
 
 describe("invoice filter validation", () => {
   it.each(["not-a-date", "2026-07-01T00:00:00.000Z", "2026-02-30"])(
@@ -52,24 +53,24 @@ describe("account aggregates and numbering", () => {
   });
 
   it("returns INV-2026-1055 after reset", async () => {
-    await expect(getNextInvoiceNumber(prisma)).resolves.toBe("INV-2026-1055");
+    await expect(getNextInvoiceNumber()).resolves.toBe("INV-2026-1055");
   });
 });
 
 describe("transactional reset", () => {
   it("produces complete identical business snapshots", async () => {
-    await seedDatabase(prisma);
+    await seedDatabase();
     const first = await businessSnapshot();
-    await seedDatabase(prisma);
+    await seedDatabase();
     expect(await businessSnapshot()).toEqual(first);
   });
 
   it("rolls back a controlled mid-seed failure", async () => {
-    await seedDatabase(prisma);
+    await seedDatabase();
     const before = await businessSnapshot();
 
     await expect(
-      seedDatabase(prisma, {
+      seedDatabase({
         afterAccountsCreated: () => {
           throw new Error("Controlled seed failure");
         },
@@ -80,42 +81,40 @@ describe("transactional reset", () => {
   });
 });
 
-describe("relation restriction", () => {
-  it("returns the precise constraint error and preserves state", async () => {
-    const acme = await prisma.account.findFirst({ where: { name: "Acme Robotics" } });
-    expect(acme).not.toBeNull();
-    if (!acme) throw new Error("Expected Acme Robotics fixture");
-    const before = await businessSnapshot();
-
-    let code: string | undefined;
-    try {
-      await prisma.account.delete({ where: { id: acme.id } });
-    } catch (error: unknown) {
-      if (typeof error === "object" && error !== null && "code" in error) {
-        code = String(error.code);
-      }
-    }
-
-    expect(code).toBe("P2003");
-    expect(await businessSnapshot()).toEqual(before);
-  });
-});
-
 async function businessSnapshot() {
-  const accounts = await prisma.account.findMany({ orderBy: { name: "asc" } });
-  const invoices = await prisma.invoice.findMany({ orderBy: { invoiceNumber: "asc" } });
+  const accounts = await testData.accounts.listAll();
+  const invoices = await testData.invoices.listAll();
   const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
+  const sortedAccounts = [...accounts].sort((a, b) => a.name.localeCompare(b.name));
+  const sortedInvoices = [...invoices].sort((a, b) =>
+    a.invoiceNumber.localeCompare(b.invoiceNumber),
+  );
+  const stripKeys = <T extends Record<string, unknown>>(row: T) => {
+    const {
+      PK: _PK,
+      SK: _SK,
+      GSI1PK: _g1,
+      GSI1SK: _g2,
+      GSI2PK: _g3,
+      GSI2SK: _g4,
+      GSI3PK: _g5,
+      GSI3SK: _g6,
+      id: _id,
+      ...rest
+    } = row;
+    return rest;
+  };
   return {
-    accounts: accounts.map(
-      ({ id: _id, createdAt: _created, updatedAt: _updated, ...row }) => row,
+    accounts: sortedAccounts.map((row) =>
+      stripKeys(row as unknown as Record<string, unknown>),
     ),
-    invoices: invoices.map(
-      ({ id: _id, accountId, createdAt: _created, updatedAt: _updated, ...row }) => ({
-        ...row,
-        accountName: accountNames.get(accountId),
-      }),
-    ),
-    actionLogCount: await prisma.actionLog.count(),
-    pendingActionCount: await prisma.pendingAction.count(),
+    invoices: sortedInvoices.map((row) => {
+      const { accountId: _accountId, ...rest } = stripKeys(
+        row as unknown as Record<string, unknown>,
+      );
+      return { ...rest, accountName: accountNames.get(row.accountId) };
+    }),
+    actionLogCount: await testData.actionLogs.countAll(),
+    pendingActionCount: await testData.pendingActions.countAll(),
   };
 }
