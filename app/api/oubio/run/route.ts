@@ -99,12 +99,13 @@ export const POST = withSession(async (request: NextRequest) => {
     ) {
       const minCents = plan.arguments.minimumAmountCents;
       const invoices = await listInvoices(ds, {
-        status: plan.arguments.status ?? "Overdue",
+        status: plan.arguments.status,
         minimumAmountCents: minCents,
       });
-      const filters: Array<{ key: string; label: string }> = [
-        { key: "status", label: plan.arguments.status ?? "Overdue" },
-      ];
+      const filters: Array<{ key: string; label: string }> = [];
+      if (plan.arguments.status) {
+        filters.push({ key: "status", label: plan.arguments.status });
+      }
       if (minCents !== undefined) {
         filters.push({
           key: "amount",
