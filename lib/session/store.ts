@@ -62,10 +62,8 @@ export class SessionStore {
     this.store.set(state.id, state);
 
     if (shouldPersistToDynamo()) {
-      await this.persistToDynamo(state).catch(() => {
-        // DynamoDB write failed — session is still usable from L1 cache
-        // on this instance. Other instances won't see it until the next
-        // mutation that succeeds writing to DynamoDB.
+      await this.persistToDynamo(state).catch((err: unknown) => {
+        console.error("[SessionStore] DynamoDB write failed on create:", err);
       });
     }
 
@@ -102,14 +100,16 @@ export class SessionStore {
       // Verify not expired before caching
       if (isSessionExpired(state, getAppNow())) {
         // Best-effort delete of expired session
-        await this.deleteFromDynamo(sessionId).catch(() => {});
+        await this.deleteFromDynamo(sessionId).catch((err: unknown) => {
+          console.error("[SessionStore] DynamoDB delete on expired session failed:", err);
+        });
         return undefined;
       }
 
       this.store.set(sessionId, state);
       return state;
-    } catch {
-      // DynamoDB read failed — session not available
+    } catch (err: unknown) {
+      console.error("[SessionStore] DynamoDB read failed:", err);
       return undefined;
     }
   }
@@ -126,7 +126,9 @@ export class SessionStore {
     state.expiresAt = new Date(now.getTime() + SESSION_IDLE_MS).toISOString();
 
     if (shouldPersistToDynamo()) {
-      await this.updateDynamoTimestamps(sessionId, state.lastActivityAt, state.expiresAt).catch(() => {});
+      await this.updateDynamoTimestamps(sessionId, state.lastActivityAt, state.expiresAt).catch((err: unknown) => {
+        console.error("[SessionStore] DynamoDB update on touch failed:", err);
+      });
     }
   }
 
@@ -151,7 +153,9 @@ export class SessionStore {
     this.store.set(sessionId, newState);
 
     if (shouldPersistToDynamo()) {
-      await this.persistToDynamo(newState).catch(() => {});
+      await this.persistToDynamo(newState).catch((err: unknown) => {
+        console.error("[SessionStore] DynamoDB write on reset failed:", err);
+      });
     }
 
     return newState;
@@ -162,7 +166,9 @@ export class SessionStore {
     const existed = this.store.delete(sessionId);
 
     if (shouldPersistToDynamo()) {
-      await this.deleteFromDynamo(sessionId).catch(() => {});
+      await this.deleteFromDynamo(sessionId).catch((err: unknown) => {
+        console.error("[SessionStore] DynamoDB delete on evict failed:", err);
+      });
     }
 
     return existed;
