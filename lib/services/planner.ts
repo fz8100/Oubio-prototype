@@ -18,10 +18,12 @@ function unknownPlan(message: string): PlannerResult {
 /**
  * Plan a user request.
  *
- * In DEMO_MODE, uses deterministic parser first, then falls back to
- * configured planner for non-demo commands.
+ * When a PLANNER_API_KEY is configured, the LLM is the primary planner.
+ * If the LLM fails or returns UNKNOWN, falls back to the deterministic
+ * parser for known demo commands.
  *
- * In normal mode, uses the configured LLM planner exclusively.
+ * When no API key is available, uses the deterministic parser only
+ * (no LLM cost).
  *
  * Returns a validated PlannerResult or throws PlannerInputError for
  * malformed user input.
@@ -32,29 +34,37 @@ export async function planRequest(
 ): Promise<PlannerResult> {
   const env = options.env ?? getEnv();
 
-  // DEMO_MODE: try deterministic parser first
-  if (env.DEMO_MODE) {
-    const deterministic = parseDemoCommand(input);
-    // If deterministic parser matched something (even UNKNOWN for out-of-scope),
-    // return it directly. UNKNOWN from parser means truly unrecognized.
-    if (deterministic.intent !== "UNKNOWN" || !env.PLANNER_API_KEY) {
-      return deterministic;
+  // LLM primary path: use the configured planner when an API key is available
+  if (env.PLANNER_API_KEY) {
+    try {
+      const result = await callProviderPlanner(
+        input,
+        env,
+        options.fetchImplementation ?? fetch,
+      );
+
+      const validated = plannerResultSchema.safeParse(result);
+      if (validated.success && validated.data.intent !== "UNKNOWN") {
+        return validated.data;
+      }
+
+      // LLM returned UNKNOWN or invalid — fall back to deterministic parser
+      const deterministic = parseDemoCommand(input);
+      if (deterministic.intent !== "UNKNOWN") {
+        return deterministic;
+      }
+
+      return unknownPlan("The request could not be understood. Try rephrasing.");
+    } catch {
+      // LLM call failed — fall back to deterministic parser
+      const deterministic = parseDemoCommand(input);
+      if (deterministic.intent !== "UNKNOWN") {
+        return deterministic;
+      }
+      return unknownPlan("The request could not be understood. Try rephrasing.");
     }
-    // Only fall through to LLM if deterministic returned UNKNOWN AND a provider is configured
   }
 
-  // Non-DEMO_MODE or DEMO_MODE with LLM fallback: call configured planner
-  const result = await callProviderPlanner(
-    input,
-    env,
-    options.fetchImplementation ?? fetch,
-  );
-
-  // Validate the planner result with Zod
-  const validated = plannerResultSchema.safeParse(result);
-  if (!validated.success) {
-    return unknownPlan("The configured planner returned an invalid plan.");
-  }
-
-  return validated.data;
+  // No API key: deterministic parser only
+  return parseDemoCommand(input);
 }
