@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionIdFromRequest, clearSessionCookie } from "@/lib/cookies/session";
+import {
+  getSessionIdFromRequest,
+  clearSessionCookie,
+  refreshSessionCookie,
+} from "@/lib/cookies/session";
 import { getAppNow } from "@/lib/dates";
 import { AppError, toHttpError } from "@/lib/errors";
 import { sessionStore } from "@/lib/session";
@@ -16,15 +20,12 @@ import { runWithDataSource } from "@/lib/data-source";
  * 2. If missing or the session is unknown, returns a 401 with the
  *    localized `NO_SESSION` error.
  * 3. Touches the session (sliding expiration).
- * 4. Calls `runWithDataSource(sessionDataSource, handler)`.
+ * 4. Refreshes the cookie Max-Age so the session survives page refreshes
+ *    past the original 30-minute window.
+ * 5. Calls `runWithDataSource(sessionDataSource, handler)`.
  *
  * Apply to every route handler under `/app/api/**` EXCEPT
  * the session lifecycle routes (`start`, `end`, `reset`, `GET session`).
- *
- * The context type is inferred from the inner handler so each
- * route file can keep its own typed `ctx.params`
- * (e.g. `Promise<{ id: string }>`) without widening it to a
- * structural supertype.
  */
 export function withSession<C, R extends Promise<NextResponse> | NextResponse>(
   handler: (request: NextRequest, ctx: C) => R,
@@ -46,7 +47,22 @@ export function withSession<C, R extends Promise<NextResponse> | NextResponse>(
     await sessionStore.touch(sessionId, now);
 
     const ds = new SessionDataSource(state);
-    return runWithDataSource(ds, () => handler(request, ctx)) as Promise<NextResponse>;
+    const response = await runWithDataSource(ds, () =>
+      handler(request, ctx),
+    );
+
+    // Refresh the cookie Max-Age on every authenticated API call so the
+    // session survives page refreshes past the original 30-minute window.
+    // The middleware only validates the embedded expiry — it never extends
+    // it, so we must do it here on the Node.js runtime where we have
+    // access to the session store.
+    refreshSessionCookie(
+      response as NextResponse,
+      sessionId,
+      new Date(state.expiresAt),
+    );
+
+    return response as NextResponse;
   };
 }
 
