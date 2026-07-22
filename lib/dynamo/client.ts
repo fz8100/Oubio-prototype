@@ -1,5 +1,6 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { defaultProvider } from "@aws-sdk/credential-provider-node";
 import { DYNAMO_REGION, DYNAMO_TABLE_NAME } from "./config";
 import { getEnv } from "@/lib/env";
 
@@ -27,7 +28,17 @@ function buildConfig(): DynamoConfig {
   return config;
 }
 
-const baseClient = new DynamoDBClient(buildConfig());
+const config = buildConfig();
+
+// Use defaultProvider() explicitly so the credential provider
+// modules are resolved at runtime rather than relying on the default
+// chain which can be broken by Next.js bundling on AWS Lambda.
+const baseClient = new DynamoDBClient({
+  ...config,
+  ...(config.credentials
+    ? {}
+    : { credentialDefaultProvider: defaultProvider }),
+});
 
 export const docClient: DynamoDBDocumentClient = DynamoDBDocumentClient.from(baseClient, {
   marshallOptions: { removeUndefinedValues: true, convertEmptyValues: false },
