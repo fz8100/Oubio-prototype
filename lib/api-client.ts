@@ -13,7 +13,13 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest<T>(
+const SESSION_START_URL = "/api/oubio/session/start";
+
+/**
+ * Perform a single request/parse cycle. Throws `ApiError` on any
+ * transport, envelope, or schema failure.
+ */
+async function requestOnce<T>(
   url: string,
   dataSchema: z.ZodType<T, z.ZodTypeDef, unknown>,
   init?: RequestInit,
@@ -74,6 +80,46 @@ export async function apiRequest<T>(
     );
   }
   return data.data;
+}
+
+/**
+ * Client entry point for all API calls.
+ *
+ * Self-heals a missing/stale session: the Edge middleware only checks
+ * the cookie's embedded expiry, so a cookie that looks valid but points
+ * to a session the server no longer holds (expired, evicted, or created
+ * before a deploy) reaches the handler and comes back as `NO_SESSION`.
+ * When that happens we transparently start a fresh session — which
+ * overwrites the stale cookie — and retry the original request once.
+ * This turns a hard dead-end ("No active session") into an invisible
+ * recovery for the user.
+ */
+export async function apiRequest<T>(
+  url: string,
+  dataSchema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  init?: RequestInit,
+): Promise<T> {
+  try {
+    return await requestOnce(url, dataSchema, init);
+  } catch (error) {
+    const isRecoverable =
+      error instanceof ApiError &&
+      error.code === "NO_SESSION" &&
+      url !== SESSION_START_URL;
+
+    if (!isRecoverable) throw error;
+
+    // Start a fresh session (sets a new valid cookie), then retry once.
+    const started = await fetch(SESSION_START_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    }).catch(() => null);
+
+    if (!started || !started.ok) throw error;
+
+    return await requestOnce(url, dataSchema, init);
+  }
 }
 
 export function apiGet<T>(
