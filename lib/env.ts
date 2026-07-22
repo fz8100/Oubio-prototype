@@ -40,7 +40,18 @@ export type Env = z.infer<typeof envSchema>;
 export function parseEnv(
   source: Readonly<Record<string, string | undefined>> = process.env,
 ): Env {
-  const result = envSchema.safeParse(source);
+  // PLANNER_API_KEY is read via direct `process.env.PLANNER_API_KEY` property
+  // access so webpack's DefinePlugin (next.config.ts) inlines the build-time
+  // value into the server bundle. Amplify Gen 1 SSR Lambdas do not expose
+  // custom env vars in process.env at runtime; without this the planner would
+  // fall back to the deterministic parser in production. Falls back to the
+  // provided source (used by tests, which pass an explicit object).
+  const inlinedPlannerKey = process.env.PLANNER_API_KEY;
+  const effectiveSource =
+    inlinedPlannerKey && inlinedPlannerKey.length > 0
+      ? { ...source, PLANNER_API_KEY: inlinedPlannerKey }
+      : source;
+  const result = envSchema.safeParse(effectiveSource);
   if (!result.success) {
     const messages = result.error.issues.map(
       (issue) => `  ${issue.path.join(".")}: ${issue.message}`,

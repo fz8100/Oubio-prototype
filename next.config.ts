@@ -28,6 +28,13 @@ const nextConfig: NextConfig = {
           "process.env.OUBIO_AWS_SECRET_ACCESS_KEY": JSON.stringify(
             process.env.OUBIO_AWS_SECRET_ACCESS_KEY ?? "",
           ),
+          // Same reason as the AWS keys: the LLM planner key is not present in
+          // the Lambda's process.env at runtime, so inline it at build time.
+          // Without this the planner silently falls back to the deterministic
+          // parser in production.
+          "process.env.PLANNER_API_KEY": JSON.stringify(
+            process.env.PLANNER_API_KEY ?? "",
+          ),
         }),
       );
     }
