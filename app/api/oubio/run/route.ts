@@ -83,15 +83,28 @@ export const POST = withSession(async (request: NextRequest) => {
     let doc;
     const ds = getDataSource();
 
-    if (plan.intent === "UNKNOWN") {
-      // The single-shot planner couldn't map this to one operation. Try the
-      // compositional read planner, which chains read-only primitives to
-      // answer requests that span multiple capabilities. Falls back to the
-      // unsupported surface when it can't (e.g. the request needs a write).
+    // The agentic tool-use loop is the PRIMARY path for open-ended reads:
+    // generic invoice listings (any phrasing, account or cross-entity filters,
+    // compositions) and anything the single-shot planner couldn't classify.
+    // It composes read-only primitives so cross-entity constraints are always
+    // honored — unlike the single-op router, which drops them. Writes and the
+    // specialized read surfaces (pending summary, comparison, inspect) keep
+    // their structured handling below.
+    const routeToAgent =
+      plan.intent === "UNKNOWN" ||
+      (plan.intent === "QUERY_INVOICES" && plan.presentationKey === "invoice_list");
+
+    if (routeToAgent) {
       const composed = await runComposePlanner(normalized, ds);
-      return NextResponse.json(
-        ok(safeCanvasDoc(composed ?? composeUnsupportedSurface(normalized))),
-      );
+      if (composed) {
+        return NextResponse.json(ok(safeCanvasDoc(composed)));
+      }
+      // The loop couldn't answer. An unclassifiable request has no structured
+      // fallback — show unsupported. A recognized invoice listing falls through
+      // to the structured filtered-list surface below as a safety net.
+      if (plan.intent === "UNKNOWN") {
+        return NextResponse.json(ok(composeUnsupportedSurface(normalized)));
+      }
     }
 
     if (
@@ -105,14 +118,21 @@ export const POST = withSession(async (request: NextRequest) => {
       plan.intent === "QUERY_INVOICES" &&
       plan.presentationKey === "invoice_list"
     ) {
+      // Safety-net fallback for when the agentic loop can't answer a recognized
+      // invoice listing. Honors accountName (previously dropped) so an account
+      // filter is respected here too.
       const minCents = plan.arguments.minimumAmountCents;
       const invoices = await listInvoices(ds, {
         status: plan.arguments.status,
         minimumAmountCents: minCents,
+        accountName: plan.arguments.accountName,
       });
       const filters: Array<{ key: string; label: string }> = [];
       if (plan.arguments.status) {
         filters.push({ key: "status", label: plan.arguments.status });
+      }
+      if (plan.arguments.accountName) {
+        filters.push({ key: "account", label: plan.arguments.accountName });
       }
       if (minCents !== undefined) {
         filters.push({

@@ -44,12 +44,17 @@ export const COMPOSE_TOOLS = [
     function: {
       name: "list_invoices",
       description:
-        "List invoices, optionally filtered by status, minimum amount in cents, " +
-        "and/or a set of account names. Statuses: Draft, Pending, Overdue, Paid.",
+        "List invoices, optionally filtered by one or more statuses, a minimum " +
+        "amount in cents, and/or a set of account names. Pass multiple statuses " +
+        "to combine them (e.g. Pending + Overdue for 'outstanding'/'unpaid'). " +
+        "Statuses: Draft, Pending, Overdue, Paid.",
       parameters: {
         type: "object",
         properties: {
-          status: { type: "string", enum: ["Draft", "Pending", "Overdue", "Paid"] },
+          statuses: {
+            type: "array",
+            items: { type: "string", enum: ["Draft", "Pending", "Overdue", "Paid"] },
+          },
           minimumAmountCents: { type: "integer" },
           accountNames: { type: "array", items: { type: "string" } },
         },
@@ -131,20 +136,20 @@ export async function runReadTool(
   }
 
   if (name === "list_invoices") {
-    const status = asString(args.status) as
-      | "Draft"
-      | "Pending"
-      | "Overdue"
-      | "Paid"
-      | undefined;
     const minimumAmountCents =
       typeof args.minimumAmountCents === "number" && args.minimumAmountCents > 0
         ? Math.floor(args.minimumAmountCents)
         : undefined;
     let invoices = await listInvoices(ds, {
-      ...(status ? { status } : {}),
       ...(minimumAmountCents !== undefined ? { minimumAmountCents } : {}),
     });
+    const statuses = Array.isArray(args.statuses)
+      ? (args.statuses.filter((s): s is string => typeof s === "string") as string[])
+      : [];
+    if (statuses.length > 0) {
+      const set = new Set(statuses);
+      invoices = invoices.filter((inv) => set.has(inv.status));
+    }
     const accountNames = Array.isArray(args.accountNames)
       ? (args.accountNames.filter((n): n is string => typeof n === "string") as string[])
       : [];

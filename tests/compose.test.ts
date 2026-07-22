@@ -37,7 +37,7 @@ describe("compose read tools", () => {
   it("list_invoices filters by status and a set of account names", async () => {
     const result = await runReadTool(
       "list_invoices",
-      { status: "Overdue", accountNames: ["Harbor Health Systems"] },
+      { statuses: ["Overdue"], accountNames: ["Harbor Health Systems"] },
       ds(),
     );
     // Harbor Health Systems (At Risk) has exactly one overdue invoice.
@@ -64,7 +64,7 @@ describe("runComposePlanner", () => {
         chatReply([
           {
             name: "list_invoices",
-            args: { status: "Overdue", accountNames: ["Harbor Health Systems"] },
+            args: { statuses: ["Overdue"], accountNames: ["Harbor Health Systems"] },
           },
         ]),
       )
