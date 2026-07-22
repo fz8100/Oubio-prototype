@@ -1,45 +1,35 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
-import { defaultProvider } from "@aws-sdk/credential-provider-node";
 import { DYNAMO_REGION, DYNAMO_TABLE_NAME } from "./config";
-import { getEnv } from "@/lib/env";
 
-interface DynamoConfig {
-  region: string;
-  endpoint?: string;
-  credentials?: { accessKeyId: string; secretAccessKey: string };
+// Credentials are read via direct `process.env.VAR` property access so that
+// webpack's DefinePlugin (configured in next.config.ts) can inline the
+// build-time values into the server bundle. Amplify Gen 1 SSR Lambdas do not
+// inject custom environment variables into process.env at runtime — build-time
+// inlining is the only reliable credential path on that platform.
+const _endpoint = process.env.DYNAMODB_ENDPOINT;
+const _accessKeyId = process.env.OUBIO_AWS_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY_ID;
+const _secretAccessKey =
+  process.env.OUBIO_AWS_SECRET_ACCESS_KEY || process.env.AWS_SECRET_ACCESS_KEY;
+
+function resolveCredentials():
+  | { accessKeyId: string; secretAccessKey: string }
+  | undefined {
+  if (_endpoint) {
+    return { accessKeyId: "local", secretAccessKey: "local" };
+  }
+  if (_accessKeyId && _secretAccessKey) {
+    return { accessKeyId: _accessKeyId, secretAccessKey: _secretAccessKey };
+  }
+  return undefined;
 }
 
-function buildConfig(): DynamoConfig {
-  const env = getEnv();
-  const config: DynamoConfig = { region: DYNAMO_REGION };
-  const endpoint = env.DYNAMODB_ENDPOINT;
-  if (endpoint) {
-    config.endpoint = endpoint;
-    config.credentials = { accessKeyId: "local", secretAccessKey: "local" };
-    return config;
-  }
-  const accessKeyId = env.OUBIO_AWS_ACCESS_KEY_ID ?? env.AWS_ACCESS_KEY_ID;
-  const secretAccessKey = env.OUBIO_AWS_SECRET_ACCESS_KEY ?? env.AWS_SECRET_ACCESS_KEY;
-  if (accessKeyId && secretAccessKey) {
-    config.credentials = {
-      accessKeyId,
-      secretAccessKey,
-    };
-  }
-  return config;
-}
+const credentials = resolveCredentials();
 
-const config = buildConfig();
-
-// Use defaultProvider() explicitly so the credential provider
-// modules are resolved at runtime rather than relying on the default
-// chain which can be broken by Next.js bundling on AWS Lambda.
 const baseClient = new DynamoDBClient({
-  ...config,
-  ...(config.credentials
-    ? {}
-    : { credentialDefaultProvider: defaultProvider }),
+  region: DYNAMO_REGION,
+  ...(_endpoint ? { endpoint: _endpoint } : {}),
+  ...(credentials ? { credentials } : {}),
 });
 
 export const docClient: DynamoDBDocumentClient = DynamoDBDocumentClient.from(baseClient, {
