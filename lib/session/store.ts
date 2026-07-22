@@ -200,7 +200,11 @@ export class SessionStore {
 
   private async persistToDynamo(state: SessionState): Promise<void> {
     const serialized = serializeSessionState(state);
-    const ttl = Math.floor(new Date(state.expiresAt).getTime() / 1000);
+    // TTL uses real wall-clock time, not demo clock. Demo sessions have
+    // expiresAt in demo time (which may be far in the past relative to real
+    // time), so using demo expiresAt as TTL would cause DynamoDB to
+    // immediately expire and delete every item it receives.
+    const ttl = Math.floor((Date.now() + SESSION_IDLE_MS) / 1000);
 
     await docClient.send(
       new PutCommand({
@@ -221,14 +225,14 @@ export class SessionStore {
     lastActivityAt: string,
     expiresAt: string,
   ): Promise<void> {
-    const ttl = Math.floor(new Date(expiresAt).getTime() / 1000);
+    // TTL uses real wall-clock time for the same reason as persistToDynamo.
+    const ttl = Math.floor((Date.now() + SESSION_IDLE_MS) / 1000);
 
     await docClient.send(
       new UpdateCommand({
         TableName: TABLE_NAME,
         Key: sessionKey(sessionId),
-        UpdateExpression:
-          "SET #la = :la, #ex = :ex, #ttl = :ttl, #data.#la = :la, #data.#ex = :ex",
+        UpdateExpression: "SET #ttl = :ttl, #data.#la = :la, #data.#ex = :ex",
         ExpressionAttributeNames: {
           "#la": "lastActivityAt",
           "#ex": "expiresAt",
