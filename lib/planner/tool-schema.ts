@@ -18,7 +18,9 @@ export const PLANNER_TOOL_SCHEMA = {
         "UNKNOWN",
       ],
       description:
-        "The classified intent of the user request. Use UNKNOWN when uncertain.",
+        "The classified intent of the user request. Choose the closest matching " +
+        "intent. Use UNKNOWN only when no other intent applies — never merely " +
+        "because a filter or argument was omitted.",
     },
     operation: {
       type: "string",
