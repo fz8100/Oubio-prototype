@@ -68,4 +68,24 @@ describe("middleware", () => {
     expect(res.headers.get("set-cookie")).toMatch(/oubio_sid=test-id/);
     expect(res.headers.get("set-cookie")).toMatch(/Max-Age=\d+/);
   });
+
+  it("forbids shared-cache storage on any response that sets a session cookie", async () => {
+    const future = Date.now() + 60_000;
+    const req = new NextRequest("http://x/crm", {
+      headers: { cookie: `oubio_sid=test-id.${future}` },
+    });
+    const res = await middleware(req);
+    // A Set-Cookie response must never be cached by CloudFront/Next, or the
+    // cookie leaks into the shared cache and hijacks other visitors' sessions.
+    expect(res.headers.get("set-cookie")).toMatch(/oubio_sid=test-id/);
+    expect(res.headers.get("cache-control")).toMatch(/no-store/);
+    expect(res.headers.get("cdn-cache-control")).toMatch(/no-store/);
+  });
+
+  it("marks the block/redirect response as non-cacheable", async () => {
+    const req = new NextRequest("http://x/crm");
+    const res = await middleware(req);
+    expect(res.headers.get("location")).toBe("http://x/");
+    expect(res.headers.get("cache-control")).toMatch(/no-store/);
+  });
 });

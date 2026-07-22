@@ -3,6 +3,26 @@ import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, parseSessionCookie } from "@/lib/cookies/session";
 import { t } from "@/locales";
 
+/**
+ * Cache-Control that forbids storage by any shared cache (CloudFront) and the
+ * browser. Every response this middleware produces carries a user-specific
+ * session Set-Cookie, so it MUST NOT be cached — otherwise the CDN stores one
+ * visitor's cookie inside the (otherwise static) page and replays it to every
+ * other visitor, silently hijacking/clearing their session on refresh.
+ */
+const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
+
+/**
+ * Neutralize any upstream cache directive (Next.js emits `s-maxage=31536000`
+ * for statically-optimized routes like /crm and /workspace) so a response that
+ * sets a session cookie can never be stored by CloudFront.
+ */
+function preventCaching(res: NextResponse): void {
+  res.headers.set("Cache-Control", NO_STORE);
+  res.headers.set("CDN-Cache-Control", NO_STORE);
+  res.headers.set("Vercel-CDN-Cache-Control", NO_STORE);
+}
+
 const EXEMPT_PATHS = [
   "/api/oubio/session/start",
   "/api/oubio/session/end",
@@ -52,6 +72,7 @@ export function middleware(request: NextRequest): NextResponse {
       request.nextUrl.protocol === "https:" ? "; Secure" : ""
     }`,
   );
+  preventCaching(res);
   return res;
 }
 
@@ -83,6 +104,8 @@ function blockRequest(
       `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
     );
   }
+  // Redirects and 401s are per-request auth decisions — never cache them.
+  preventCaching(res);
   return res;
 }
 
