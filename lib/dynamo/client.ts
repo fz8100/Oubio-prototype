@@ -26,6 +26,13 @@ function resolveCredentials():
 
 const credentials = resolveCredentials();
 
+console.log(
+  "[DynamoDB] client init — credentials:",
+  credentials ? "explicit" : "none (SDK default chain)",
+  "| keyId prefix:",
+  credentials?.accessKeyId?.slice(0, 8) ?? "n/a",
+);
+
 const baseClient = new DynamoDBClient({
   region: DYNAMO_REGION,
   ...(_endpoint ? { endpoint: _endpoint } : {}),
