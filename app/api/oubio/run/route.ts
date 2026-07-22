@@ -36,6 +36,7 @@ import {
 import { formatDate, getAppNow } from "@/lib/dates";
 import { handleDeleteInvoiceRun } from "@/lib/services/delete-run-handler";
 import { handleUndoRun } from "@/lib/services/undo-run-handler";
+import { runComposePlanner } from "@/lib/services/compose";
 
 function safeCanvasDoc(doc: unknown): unknown {
   const validated = canvasDocumentSchema.safeParse(doc);
@@ -79,12 +80,19 @@ export const POST = withSession(async (request: NextRequest) => {
 
     const plan = validated.data;
 
-    if (plan.intent === "UNKNOWN") {
-      return NextResponse.json(ok(composeUnsupportedSurface(normalized)));
-    }
-
     let doc;
     const ds = getDataSource();
+
+    if (plan.intent === "UNKNOWN") {
+      // The single-shot planner couldn't map this to one operation. Try the
+      // compositional read planner, which chains read-only primitives to
+      // answer requests that span multiple capabilities. Falls back to the
+      // unsupported surface when it can't (e.g. the request needs a write).
+      const composed = await runComposePlanner(normalized, ds);
+      return NextResponse.json(
+        ok(safeCanvasDoc(composed ?? composeUnsupportedSurface(normalized))),
+      );
+    }
 
     if (
       plan.intent === "QUERY_INVOICES" &&
