@@ -19,10 +19,12 @@ function buildConfig(): DynamoConfig {
     config.credentials = { accessKeyId: "local", secretAccessKey: "local" };
     return config;
   }
-  if (env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY) {
+  const accessKeyId = env.OUBIO_AWS_ACCESS_KEY_ID ?? env.AWS_ACCESS_KEY_ID;
+  const secretAccessKey = env.OUBIO_AWS_SECRET_ACCESS_KEY ?? env.AWS_SECRET_ACCESS_KEY;
+  if (accessKeyId && secretAccessKey) {
     config.credentials = {
-      accessKeyId: env.AWS_ACCESS_KEY_ID,
-      secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
+      accessKeyId,
+      secretAccessKey,
     };
   }
   return config;

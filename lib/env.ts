@@ -14,6 +14,8 @@ const envSchema = z
   .object({
     AWS_ACCESS_KEY_ID: optionalNonEmptyString,
     AWS_SECRET_ACCESS_KEY: optionalNonEmptyString,
+    OUBIO_AWS_ACCESS_KEY_ID: optionalNonEmptyString,
+    OUBIO_AWS_SECRET_ACCESS_KEY: optionalNonEmptyString,
     DYNAMODB_ENDPOINT: optionalNonEmptyString,
     DEMO_MODE: booleanStringSchema.default("true"),
     FOUNDER_SANDBOX: booleanStringSchema.default("false"),
