@@ -49,6 +49,9 @@ export {
   composeDatabaseFailureSurface,
   composeStaleSessionSurface,
   composeMalformedSnapshotSurface,
+  composeBatchUpdateNotSupportedSurface,
+  composeNothingToUndoSurface,
+  composeCapabilitiesSurface,
 } from "./composers-errors";
 
 export {
@@ -144,16 +147,32 @@ export function composeFilteredInvoiceSurface(
   const count = invoices.length;
   const amountFilter = filters.find((f) => f.key === "amount");
   const statusFilter = filters.find((f) => f.key === "status");
-  const statusLabel = statusFilter?.label ?? "Overdue";
-  const title =
-    amountFilter && statusFilter
-      ? `${statusFilter.label} invoices ${amountFilter.label.replace(/^Amount > /, "above ")}`
-      : amountFilter
-        ? `${statusFilter?.label ?? ""} invoices ${amountFilter.label.replace(/^Amount > /, "above ")}`.trim()
-        : t("canvas.overdueInvoices");
+  const accountFilter = filters.find((f) => f.key === "account");
+
+  // Derive the title from the actual filters present.
+  const rawAmountLabel = amountFilter?.label.replace(/^Amount > /, "");
+  let title: string;
+  if (statusFilter && amountFilter && rawAmountLabel) {
+    title = `${statusFilter.label} invoices above ${rawAmountLabel}`;
+  } else if (statusFilter) {
+    title = `${statusFilter.label} invoices`;
+  } else if (amountFilter && rawAmountLabel) {
+    title = t("canvas.invoicesAboveAmount", { amount: rawAmountLabel });
+  } else {
+    title = t("canvas.allInvoices");
+  }
+  if (accountFilter) {
+    title = `${title} ${t("canvas.filteredForAccount", { account: accountFilter.label })}`;
+  }
+
+  const requestLabel = statusFilter
+    ? t("canvas.filteredRequest", { status: statusFilter.label })
+    : accountFilter
+      ? t("canvas.filteredRequest", { status: accountFilter.label })
+      : title;
   return {
     id: nextId("filter"),
-    requestLabel: t("canvas.filteredRequest", { status: statusLabel }),
+    requestLabel,
     title,
     subtitle: t("canvas.filteredSubtitle", {
       count,

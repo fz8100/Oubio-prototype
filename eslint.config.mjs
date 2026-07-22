@@ -23,6 +23,15 @@ const eslintConfig = [
       "no-console": ["warn", { allow: ["warn", "error", "log"] }],
     },
   },
+  {
+    // Test files legitimately grow long (fixtures, many cases). The 300-line
+    // cap forces wasteful line-compaction rounds and hurts readability here,
+    // so it is relaxed for tests only. Source files keep the 300-line limit.
+    files: ["tests/**", "e2e/**", "**/*.test.ts", "**/*.test.tsx"],
+    rules: {
+      "max-lines": "off",
+    },
+  },
 ];
 
 export default eslintConfig;

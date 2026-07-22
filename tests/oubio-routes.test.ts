@@ -8,20 +8,10 @@ import { testData } from "@/tests/test-data";
 import { setupTestSession, type RouteTestContext } from "./test-session";
 
 let test: RouteTestContext;
-
-beforeEach(async () => {
-  test = await setupTestSession();
-});
+beforeEach(async () => { test = await setupTestSession(); });
 afterEach(() => test.evict());
-
 async function run(request: unknown) {
-  return runOubio(
-    test.request("http://localhost/api/oubio/run", {
-      method: "POST",
-      body: JSON.stringify(request),
-    }),
-    { params: Promise.resolve({}) },
-  );
+  return runOubio(test.request("http://localhost/api/oubio/run", { method: "POST", body: JSON.stringify(request) }), { params: Promise.resolve({}) });
 }
 
 describe("Oubio query route", () => {
@@ -211,6 +201,56 @@ describe("Oubio query route", () => {
     const updated = await testData.invoices.findByNumber("INV-2026-1047");
     expect(updated?.status).toBe("Paid");
     expect(updated?.version).toBe(2);
+  });
+
+  it("T8: delete non-existent invoice returns record-not-found surface", async () => {
+    const envelope = apiResponseSchema(canvasDocumentSchema).parse(await (await run({ request: "delete INV-2026-9999" })).json());
+    expect(envelope.ok).toBe(true);
+    if (!envelope.ok) throw new Error("expected ok");
+    expect(envelope.data.status).toBe("ERROR");
+    expect(envelope.data.title).not.toMatch(/something went wrong/i);
+  });
+  it("T9: undo with nothing to undo shows friendly surface", async () => {
+    const envelope = apiResponseSchema(canvasDocumentSchema).parse(await (await run({ request: "undo" })).json());
+    expect(envelope.ok).toBe(true);
+    if (!envelope.ok) throw new Error("expected ok");
+    expect(envelope.data.title).not.toBe("Something went wrong");
+  });
+  it("T11: greeting shows capabilities surface", async () => {
+    const envelope = apiResponseSchema(canvasDocumentSchema).parse(await (await run({ request: "hello" })).json());
+    expect(envelope.ok).toBe(true);
+    if (!envelope.ok) throw new Error("expected ok");
+    expect(envelope.data.status).toBe("READY");
+    expect(envelope.data.blocks[0]?.type).toBe("empty_state");
+  });
+  it("R2: bulk write phrasings return info surface, no mutation", async () => {
+    const envelope = apiResponseSchema(canvasDocumentSchema).parse(await (await run({ request: "mark all pending invoices as paid" })).json());
+    expect(envelope.ok).toBe(true);
+    if (!envelope.ok) throw new Error("expected ok");
+    const block0 = envelope.data.blocks[0]!;
+    expect(block0.type).toBe("error");
+    if (block0.type !== "error") throw new Error("expected error");
+    expect(block0.explanation).toMatch(/bulk/i);
+    expect((await testData.invoices.findByNumber("INV-2026-1042"))?.status).toBe("Pending");
+  });
+  it("T7: multi-invoice update returns batch-not-supported surface", async () => {
+    expect((await testData.invoices.findByNumber("INV-2026-1043"))?.status).toBe("Overdue");
+    expect((await testData.invoices.findByNumber("INV-2026-1048"))?.status).toBe("Overdue");
+    const envelope = apiResponseSchema(canvasDocumentSchema).parse(await (await run({ request: "mark INV-2026-1043 as paid and INV-2026-1048 as paid" })).json());
+    expect(envelope.ok).toBe(true);
+    if (!envelope.ok) throw new Error("expected ok");
+    const block1 = envelope.data.blocks[0]!;
+    expect(block1.type).toBe("error");
+    if (block1.type !== "error") throw new Error("expected error");
+    expect(block1.explanation).toMatch(/INV-2026-1043/);
+    expect(block1.explanation).toMatch(/INV-2026-1048/);
+    expect((await testData.invoices.findByNumber("INV-2026-1043"))?.status).toBe("Overdue");
+    expect((await testData.invoices.findByNumber("INV-2026-1048"))?.status).toBe("Overdue");
+  });
+  it("T7: single-invoice update still works", async () => {
+    const envelope = apiResponseSchema(canvasDocumentSchema).parse(await (await run({ request: "mark INV-2026-1043 as paid" })).json());
+    if (envelope.ok) { expect(envelope.data.status).toBe("SUCCESS"); }
+    expect((await testData.invoices.findByNumber("INV-2026-1043"))?.status).toBe("Paid");
   });
 
   it("Scenario E renders an error surface for an unknown invoice", async () => {

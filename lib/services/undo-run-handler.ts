@@ -4,6 +4,7 @@ import {
   composeUndoReceipt,
   composeManualReview,
   composeErrorSurface,
+  composeNothingToUndoSurface,
 } from "@/lib/canvas/composers";
 import {
   undoLast,
@@ -45,7 +46,7 @@ export async function handleUndoRun(
     const last = await undoLast(ds, { entityType, actionType });
 
     if (!last) {
-      return composeErrorSurface("No eligible action found to undo.", false);
+      return composeNothingToUndoSurface();
     }
 
     if (last.actionType === "UPDATE_INVOICE") {

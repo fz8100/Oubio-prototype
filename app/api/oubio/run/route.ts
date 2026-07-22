@@ -21,6 +21,8 @@ import {
   composeDatabaseFailureSurface,
   composeInvoiceDetailSurface,
   composeAccountSummarySurface,
+  composeBatchUpdateNotSupportedSurface,
+  composeCapabilitiesSurface,
 } from "@/lib/canvas/composers";
 import { ok } from "@/lib/errors";
 import { planRequestSchema } from "@/lib/planner/request";
@@ -37,6 +39,8 @@ import { formatDate, getAppNow } from "@/lib/dates";
 import { handleDeleteInvoiceRun } from "@/lib/services/delete-run-handler";
 import { handleUndoRun } from "@/lib/services/undo-run-handler";
 import { runComposePlanner } from "@/lib/services/compose";
+import { detectBulkWriteIntent } from "@/lib/services/bulk-write-intent";
+import { detectHelpIntent } from "@/lib/services/help-intent";
 
 function safeCanvasDoc(doc: unknown): unknown {
   const validated = canvasDocumentSchema.safeParse(doc);
@@ -63,6 +67,19 @@ export const POST = withSession(async (request: NextRequest) => {
     }
 
     const normalized = parsed.data.request;
+    if (detectHelpIntent(normalized)) {
+      return NextResponse.json(ok(composeCapabilitiesSurface()));
+    }
+    if (detectBulkWriteIntent(normalized)) {
+      return NextResponse.json(
+        ok(
+          composeErrorSurface(
+            "Bulk writes across multiple records aren't supported yet. Please update or delete one invoice at a time.",
+            false,
+          ),
+        ),
+      );
+    }
     let plannerResult;
     try {
       plannerResult = await planRequest(normalized);
@@ -92,7 +109,10 @@ export const POST = withSession(async (request: NextRequest) => {
     // their structured handling below.
     const routeToAgent =
       plan.intent === "UNKNOWN" ||
-      (plan.intent === "QUERY_INVOICES" && plan.presentationKey === "invoice_list");
+      (plan.intent === "QUERY_INVOICES" && plan.presentationKey === "invoice_list") ||
+      (plan.intent === "QUERY_INVOICES" &&
+        plan.presentationKey === "invoice_status_summary" &&
+        !!plan.arguments.accountName);
 
     if (routeToAgent) {
       const composed = await runComposePlanner(normalized, ds);
@@ -100,8 +120,8 @@ export const POST = withSession(async (request: NextRequest) => {
         return NextResponse.json(ok(safeCanvasDoc(composed)));
       }
       // The loop couldn't answer. An unclassifiable request has no structured
-      // fallback — show unsupported. A recognized invoice listing falls through
-      // to the structured filtered-list surface below as a safety net.
+      // fallback — show unsupported. A recognized invoice listing or summary
+      // falls through to the structured surface below as a safety net.
       if (plan.intent === "UNKNOWN") {
         return NextResponse.json(ok(composeUnsupportedSurface(normalized)));
       }
@@ -181,6 +201,13 @@ export const POST = withSession(async (request: NextRequest) => {
       plan.intent === "UPDATE_INVOICE" &&
       plan.presentationKey === "invoice_action_receipt"
     ) {
+      const invoiceNumbers = [
+        ...new Set(normalized.match(/INV-\d{4}-\d+/gi) ?? []),
+      ].sort();
+      if (invoiceNumbers.length > 1) {
+        doc = composeBatchUpdateNotSupportedSurface(invoiceNumbers);
+        return NextResponse.json(ok(safeCanvasDoc(doc)));
+      }
       if (!hasInvoiceChanges(plan.arguments.changes)) {
         doc = composeErrorSurface("Provide at least one change to apply.", false);
         return NextResponse.json(ok(safeCanvasDoc(doc)));

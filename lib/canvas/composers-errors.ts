@@ -182,6 +182,73 @@ export function composeStaleSessionSurface(): CanvasDocument {
   );
 }
 
+/** Capabilities / onboarding surface for help and greeting prompts. */
+export function composeCapabilitiesSurface(): CanvasDocument {
+  return {
+    id: nextId("capabilities"),
+    requestLabel: "What can you do?",
+    title: "What can you do?",
+    subtitle: "Here are some things you can ask Oubio to do.",
+    status: "READY",
+    generatedAt: generatedAt(),
+    blocks: [
+      {
+        type: "empty_state",
+        id: "capabilities-block",
+        title: "Oubio capabilities",
+        description: "Try any of these example tasks to get started.",
+        tasks: [
+          { label: "Show overdue invoices", description: "List all overdue invoices", icon: "table", command: "Show overdue invoices" },
+          { label: "Invoices for an account", description: "Filter invoices by customer", icon: "table", command: "Invoices for Acme Robotics" },
+          { label: "Cross-entity filtering", description: "Combine account and invoice filters", icon: "chart", command: "Overdue invoices for at-risk accounts" },
+          { label: "Update an invoice", description: "Change status, amount, or due date", icon: "action", command: "Mark INV-2026-1047 as paid" },
+          { label: "Compare statuses", description: "Compare paid vs overdue this month", icon: "chart", command: "Compare paid and overdue" },
+          { label: "View invoice details", description: "See full details for an invoice", icon: "form", command: "Show INV-2026-1043 details" },
+        ],
+      },
+    ],
+  };
+}
+
+/** Nothing to undo. */
+export function composeNothingToUndoSurface(): CanvasDocument {
+  return {
+    id: nextId("undo-empty"),
+    requestLabel: "Nothing to undo",
+    title: "Nothing to undo",
+    subtitle: "No eligible action found to undo. Make a change first, then try undoing it.",
+    status: "READY",
+    generatedAt: generatedAt(),
+    blocks: [
+      {
+        type: "empty_state",
+        id: "undo-empty-block",
+        title: "Nothing to undo",
+        description: "No eligible action found to undo. Make a change first, then try undoing it.",
+        tasks: [
+          { label: "Update an invoice", description: "E.g. mark INV-2026-1047 as paid", icon: "action", command: "mark INV-2026-1047 as paid" },
+          { label: "Delete an invoice", description: "E.g. delete INV-2026-1052", icon: "action", command: "delete INV-2026-1052" },
+        ],
+      },
+    ],
+  };
+}
+
+/** Batch updates are not supported. */
+export function composeBatchUpdateNotSupportedSurface(
+  invoiceNumbers: string[],
+): CanvasDocument {
+  const list = invoiceNumbers.map((n) => `"${n}"`).join(", ");
+  return errorDoc(
+    "Batch updates not supported",
+    `Updating multiple invoices at once is not yet supported. ` +
+      `The following invoices were detected: ${list}. ` +
+      `Please update them one at a time.`,
+    "Please rephrase your request.",
+    false,
+  );
+}
+
 /** Invalid/malformed stored snapshot. */
 export function composeMalformedSnapshotSurface(): CanvasDocument {
   return errorDoc(
