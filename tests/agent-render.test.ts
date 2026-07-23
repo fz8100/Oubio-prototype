@@ -726,3 +726,106 @@ describe("agent render — adversarial trust tests", () => {
     expect(overdue!["Count"]).toBe(4);
   });
 });
+
+describe("agent render — live-model robustness (D1 columns, D2 metrics)", () => {
+  it("table columns missing key are sanitised, never an invalid document", async () => {
+    const ds = createDs();
+    const spec = {
+      title: "Due This Month",
+      blocks: [
+        {
+          kind: "table",
+          entity: "invoice",
+          keys: ["INV-2026-1047", "INV-2026-1043"],
+          // labels only, NO key — the exact live-model failure mode.
+          columns: [{ label: "Invoice #" }, { label: "Amount" }, { label: "Status" }],
+        } as unknown as RenderSpec["blocks"][number],
+      ],
+    } as RenderSpec;
+    const doc = await buildVerifiedDocument(ds, "adversarial", spec);
+    expect(doc.status).toBe("READY");
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("data_table");
+    if (block.type !== "data_table") throw new Error("unreachable");
+    expect(block.columns.length).toBeGreaterThan(0);
+    for (const col of block.columns) {
+      expect(typeof col.key).toBe("string");
+      expect(col.key.length).toBeGreaterThan(0);
+    }
+    const keys = block.columns.map((c) => c.key);
+    expect(keys).toContain("invoiceNumber");
+    expect(keys).toContain("amountCents");
+    expect(keys).toContain("status");
+    expect(block.rows).toHaveLength(2);
+  });
+
+  it("table with entirely unrecognisable columns falls back to defaults", async () => {
+    const ds = createDs();
+    const spec = {
+      title: "Fallback",
+      blocks: [
+        {
+          kind: "table",
+          entity: "invoice",
+          keys: ["INV-2026-1047"],
+          columns: [{ label: "" }, { foo: "bar" }],
+        } as unknown as RenderSpec["blocks"][number],
+      ],
+    } as RenderSpec;
+    const doc = await buildVerifiedDocument(ds, "adversarial", spec);
+    expect(doc.status).toBe("READY");
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("data_table");
+    if (block.type !== "data_table") throw new Error("unreachable");
+    expect(block.columns.length).toBeGreaterThan(0);
+    const keys = block.columns.map((c) => c.key);
+    expect(keys).toContain("invoiceNumber");
+    expect(keys).toContain("amountCents");
+    expect(block.rows).toHaveLength(1);
+  });
+
+  it("non-numeric metric items are dropped, never rendered as $0", async () => {
+    const ds = createDs();
+    const spec: RenderSpec = {
+      title: "Highest Pending",
+      blocks: [
+        {
+          kind: "metrics",
+          items: [
+            { label: "Invoice #", source: { invoiceNumber: "INV-2026-1047", field: "invoiceNumber" } },
+            { label: "Due Date", source: { invoiceNumber: "INV-2026-1047", field: "dueAt" } },
+            { label: "Amount", source: { invoiceNumber: "INV-2026-1047", field: "amountCents" } },
+          ],
+        },
+      ],
+    };
+    const doc = await buildVerifiedDocument(ds, "adversarial", spec);
+    expect(doc.status).toBe("READY");
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics).toHaveLength(1);
+    expect(block.metrics[0]!.label).toBe("Amount");
+    expect(block.metrics[0]!.value).toBe("$10,800");
+  });
+
+  it("metrics block with only non-numeric items is omitted, doc stays valid", async () => {
+    const ds = createDs();
+    const spec: RenderSpec = {
+      title: "All Junk",
+      blocks: [
+        {
+          kind: "metrics",
+          items: [
+            { label: "Invoice #", source: { invoiceNumber: "INV-2026-1047", field: "invoiceNumber" } },
+          ],
+        },
+      ],
+    };
+    const doc = await buildVerifiedDocument(ds, "adversarial", spec);
+    expect(doc.status).toBe("READY");
+    const hasMetricGrid = doc.blocks.some((b) => b.type === "metric_grid");
+    expect(hasMetricGrid).toBe(false);
+    expect(doc.blocks.length).toBeGreaterThan(0);
+  });
+});

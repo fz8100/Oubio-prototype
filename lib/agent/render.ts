@@ -15,6 +15,8 @@ import {
   accountFieldLabel,
   metricIcon,
   inferGroupBy,
+  sanitizeTableColumns,
+  isMetricSourceResolvable,
 } from "@/lib/agent/render-helpers";
 import type {
   MetricItem,
@@ -66,9 +68,17 @@ async function resolveMetricValue(
 async function buildMetricGridBlock(
   ds: DataSource,
   block: RenderBlock,
-): Promise<CanvasDocument["blocks"][number]> {
+): Promise<CanvasDocument["blocks"][number] | null> {
+  // Drop metric items that point at a non-numeric field — they would render a
+  // misleading "$0". If nothing resolvable remains, skip the block entirely
+  // (metric_grid requires at least one metric).
+  const resolvableItems = block.items.filter((item) =>
+    isMetricSourceResolvable(item.source),
+  );
+  if (resolvableItems.length === 0) return null;
+
   const values = await Promise.all(
-    block.items.map(async (item) => {
+    resolvableItems.map(async (item) => {
       const resolved = await resolveMetricValue(ds, item.source);
       return { label: item.label, value: resolved.value, isCount: resolved.isCount };
     }),
@@ -93,6 +103,11 @@ async function buildTableBlock(
   const allInvoices = block.entity === "invoice" ? await listInvoices(ds, {}) : [];
   const allAccounts = block.entity === "account" ? await listAccounts(ds, {}) : [];
 
+  // Model-supplied columns may omit the required `key`; sanitise them to valid
+  // known keys (falling back to defaults) so the table can never produce an
+  // invalid canvas document.
+  const columns = sanitizeTableColumns(block.entity, block.columns);
+
   let rows: Array<Record<string, string | number | null>>;
   const unknownKeys: string[] = [];
 
@@ -111,7 +126,7 @@ async function buildTableBlock(
     }
     rows = matched.map((inv) => {
       const row: Record<string, string | number | null> = {};
-      for (const col of block.columns) {
+      for (const col of columns) {
         switch (col.key) {
           case "invoiceNumber": row[col.key] = inv.invoiceNumber; break;
           case "accountName": row[col.key] = inv.accountName; break;
@@ -140,7 +155,7 @@ async function buildTableBlock(
     }
     rows = matched.map((acc) => {
       const row: Record<string, string | number | null> = {};
-      for (const col of block.columns) {
+      for (const col of columns) {
         switch (col.key) {
           case "name": row[col.key] = acc.name; break;
           case "status": row[col.key] = acc.status; break;
@@ -172,7 +187,7 @@ async function buildTableBlock(
     id: nextId("agent-table"),
     title: block.title ?? `${rows.length} result${rows.length === 1 ? "" : "s"}`,
     ...(subtitle ? { subtitle } : {}),
-    columns: block.columns.map((c) => ({
+    columns: columns.map((c) => ({
       key: c.key,
       label: c.label,
       align: c.align,
@@ -263,7 +278,8 @@ export async function buildVerifiedDocument(
 
   for (const block of spec.blocks) {
     if (block.kind === "metrics") {
-      resolvedBlocks.push(await buildMetricGridBlock(ds, block));
+      const metricBlock = await buildMetricGridBlock(ds, block);
+      if (metricBlock) resolvedBlocks.push(metricBlock);
     } else if (block.kind === "table") {
       resolvedBlocks.push(await buildTableBlock(ds, block));
     } else if (block.kind === "chart") {
@@ -276,6 +292,17 @@ export async function buildVerifiedDocument(
         tone: "neutral",
       });
     }
+  }
+
+  // Every block may have been dropped (e.g. a metrics-only spec whose items were
+  // all non-numeric). Guarantee a non-empty, valid document.
+  if (resolvedBlocks.length === 0) {
+    resolvedBlocks.push({
+      type: "text",
+      id: nextId("agent-note"),
+      body: "No displayable results were produced for this request.",
+      tone: "neutral",
+    });
   }
 
   const doc: CanvasDocument = {

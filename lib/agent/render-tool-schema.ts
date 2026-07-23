@@ -36,7 +36,13 @@ export const RENDER_TOOL_SCHEMA = {
               // ===== metrics kind =====
               columns: {
                 description:
-                  "For metrics blocks: number of grid columns (2, 3, or 4). For table blocks: array of column definitions.",
+                  "For metrics blocks: number of grid columns (2, 3, or 4). " +
+                  "For table blocks: an array of column definitions, each REQUIRING a " +
+                  "'key' plus a 'label' — e.g. [{key:'invoiceNumber',label:'Invoice'}," +
+                  "{key:'amountCents',label:'Amount',align:'right',format:'currency'}]. " +
+                  "Valid invoice keys: invoiceNumber, accountName, amountCents, status, " +
+                  "dueAt, issuedAt, description. Valid account keys: name, status, " +
+                  "ownerName, plan, mrrCents, openInvoiceCount, openInvoiceAmountCents.",
               },
               items: {
                 type: "array",
