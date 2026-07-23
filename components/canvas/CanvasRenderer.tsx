@@ -17,6 +17,7 @@ import { ErrorSurface } from "./ErrorSurface";
 import { EmptyStateSurface } from "./EmptyStateSurface";
 import { UndoReceiptSurface } from "./UndoReceiptSurface";
 import { DeleteReceiptSurface } from "./DeleteReceiptSurface";
+import { TextSurface } from "./TextSurface";
 import { CanvasSurfaceHeader } from "./CanvasSurfaceHeader";
 
 interface CanvasRendererProps {
@@ -182,6 +183,8 @@ function BlockRenderer({
       return <UnsupportedSurface block={block} />;
     case "error":
       return <ErrorSurface block={block} onRetry={onRetry} />;
+    case "text":
+      return <TextSurface block={block} />;
     default:
       return assertNever(block);
   }

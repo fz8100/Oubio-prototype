@@ -43,6 +43,7 @@ export function getCanvasBlockType(block: CanvasBlock): CanvasBlockType {
     case "empty_state":
     case "unsupported":
     case "error":
+    case "text":
       return block.type;
     default:
       return assertNever(block);

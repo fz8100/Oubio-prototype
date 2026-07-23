@@ -241,6 +241,18 @@ const unsupportedBlockSchema = strictObject({
   recoveryLabel: z.string().min(1),
 });
 
+// ── Text ──
+
+const textToneEnum = z.enum(["neutral", "positive", "warning", "danger"]);
+
+const textBlockSchema = strictObject({
+  type: z.literal("text"),
+  id: z.string().min(1),
+  title: z.string().optional(),
+  body: z.string().min(1),
+  tone: textToneEnum.optional(),
+});
+
 // ── Error ──
 
 const errorBlockSchema = strictObject({
@@ -268,6 +280,7 @@ export const canvasBlockSchema = z.discriminatedUnion("type", [
   emptyStateBlockSchema,
   unsupportedBlockSchema,
   errorBlockSchema,
+  textBlockSchema,
 ]);
 
 export type CanvasBlock = z.infer<typeof canvasBlockSchema>;
@@ -285,6 +298,7 @@ export const CANVAS_BLOCK_TYPES = [
   "empty_state",
   "unsupported",
   "error",
+  "text",
 ] as const;
 
 export type CanvasBlockType = (typeof CANVAS_BLOCK_TYPES)[number];
