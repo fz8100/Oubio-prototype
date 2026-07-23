@@ -1,4 +1,8 @@
-export const AGENT_TOOL_SCHEMAS = [
+import { RENDER_TOOL_SCHEMA } from "@/lib/agent/render-tool-schema";
+
+export { RENDER_TOOL_SCHEMA } from "@/lib/agent/render-tool-schema";
+
+const READ_TOOL_SCHEMAS = [
   {
     type: "function" as const,
     function: {
@@ -22,7 +26,7 @@ export const AGENT_TOOL_SCHEMAS = [
           },
           minimumAmountCents: {
             type: "integer",
-            description: "Minimum amount in cents (exclusive).",
+            description: "Minimum amount in cents (inclusive).",
           },
           maximumAmountCents: {
             type: "integer",
@@ -158,38 +162,9 @@ export const AGENT_TOOL_SCHEMAS = [
       parameters: { type: "object", properties: {}, additionalProperties: false },
     },
   },
-  {
-    type: "function" as const,
-    function: {
-      name: "render" as const,
-      description:
-        "Render the final answer once the necessary data has been gathered. " +
-        "Build a canvas document with metrics, tables, charts, and/or narrative notes. " +
-        "The server computes every figure — you supply structure, labels, and prose only.",
-      parameters: {
-        type: "object",
-        properties: {
-          title: { type: "string", description: "Concise heading for the result." },
-          subtitle: { type: "string", description: "Optional supporting detail below the title." },
-          blocks: {
-            type: "array",
-            description: "Ordered blocks to render: metrics, tables, charts, and notes.",
-            items: {
-              type: "object",
-              properties: {
-                kind: {
-                  type: "string",
-                  enum: ["metrics", "table", "chart", "note"],
-                  description: "Block type.",
-                },
-              },
-              required: ["kind"],
-            },
-          },
-        },
-        required: ["title", "blocks"],
-        additionalProperties: false,
-      },
-    },
-  },
+];
+
+export const AGENT_TOOL_SCHEMAS = [
+  ...READ_TOOL_SCHEMAS,
+  RENDER_TOOL_SCHEMA,
 ] as const;

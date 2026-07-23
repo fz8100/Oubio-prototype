@@ -104,12 +104,12 @@ describe("agent writes — propose_update_invoice (direct)", () => {
     // Verify the result document
     expect(doc.status).toBe("SUCCESS");
     expect(doc.blocks).toHaveLength(1);
-    expect(doc.blocks[0]!.type).toBe("change_receipt");
-    if (doc.blocks[0]!.type === "change_receipt") {
-      expect(doc.blocks[0]!.entityLabel).toBe("INV-2026-1042");
-      expect(doc.blocks[0]!.operation).toBe("UPDATE");
-      expect(doc.blocks[0]!.undoAvailable).toBe(true);
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("change_receipt");
+    if (block.type !== "change_receipt") throw new Error("unreachable");
+    expect(block.entityLabel).toBe("INV-2026-1042");
+    expect(block.operation).toBe("UPDATE");
+    expect(block.undoAvailable).toBe(true);
 
     // Verify the invoice was actually mutated in the data source
     const after = await getInvoiceByNumber(ds, "INV-2026-1042");
@@ -133,11 +133,11 @@ describe("agent writes — propose_delete_invoice (direct)", () => {
     // Verify the result is a delete_confirmation with AWAITING_CONFIRMATION
     expect(doc.status).toBe("AWAITING_CONFIRMATION");
     expect(doc.blocks).toHaveLength(1);
-    expect(doc.blocks[0]!.type).toBe("delete_confirmation");
-    if (doc.blocks[0]!.type === "delete_confirmation") {
-      expect(doc.blocks[0]!.entityLabel).toBe("INV-2026-1052");
-      expect(doc.blocks[0]!.pendingActionId).toBeTruthy();
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("delete_confirmation");
+    if (block.type !== "delete_confirmation") throw new Error("unreachable");
+    expect(block.entityLabel).toBe("INV-2026-1052");
+    expect(block.pendingActionId).toBeTruthy();
 
     // Verify the invoice still exists — NOT deleted
     const after = await getInvoiceByNumber(ds, "INV-2026-1052");
@@ -160,10 +160,10 @@ describe("agent writes — propose_update_invoice error surfaces (direct)", () =
       ds,
     );
 
-    expect(doc.blocks[0]!.type).toBe("error");
-    if (doc.blocks[0]!.type === "error") {
-      expect(doc.blocks[0]!.title).toContain("not found");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("error");
+    if (block.type !== "error") throw new Error("unreachable");
+    expect(block.title).toContain("not found");
   });
 
   it("returns error surface for no-change update", async () => {
@@ -199,10 +199,10 @@ describe("agent writes — propose_update_invoice error surfaces (direct)", () =
     );
 
     expect(doc.status).toBe("ERROR");
-    expect(doc.blocks[0]!.type).toBe("error");
-    if (doc.blocks[0]!.type === "error") {
-      expect(doc.blocks[0]!.title).toContain("changed");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("error");
+    if (block.type !== "error") throw new Error("unreachable");
+    expect(block.title).toContain("changed");
   });
 
   it("returns record_not_found for deleting non-existent invoice", async () => {
@@ -213,10 +213,10 @@ describe("agent writes — propose_update_invoice error surfaces (direct)", () =
       ds,
     );
 
-    expect(doc.blocks[0]!.type).toBe("error");
-    if (doc.blocks[0]!.type === "error") {
-      expect(doc.blocks[0]!.title).toContain("not found");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("error");
+    if (block.type !== "error") throw new Error("unreachable");
+    expect(block.title).toContain("not found");
   });
 });
 
@@ -255,11 +255,11 @@ describe("agent writes — read-then-write flow (mocked engine)", () => {
     });
 
     expect(doc.status).toBe("SUCCESS");
-    expect(doc.blocks[0]!.type).toBe("change_receipt");
-    if (doc.blocks[0]!.type === "change_receipt") {
-      expect(doc.blocks[0]!.entityLabel).toBe("INV-2026-1047");
-      expect(doc.blocks[0]!.undoAvailable).toBe(true);
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("change_receipt");
+    if (block.type !== "change_receipt") throw new Error("unreachable");
+    expect(block.entityLabel).toBe("INV-2026-1047");
+    expect(block.undoAvailable).toBe(true);
 
     // Verify the invoice was actually changed in the data source
     const after = await getInvoiceByNumber(ds, "INV-2026-1047");
@@ -320,9 +320,10 @@ describe("agent writes — read-then-write flow (mocked engine)", () => {
     });
 
     expect(doc.status).toBe("ERROR");
-    if (doc.blocks[0]!.type === "error") {
-      expect(doc.blocks[0]!.title).toContain("Batch");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("error");
+    if (block.type !== "error") throw new Error("unreachable");
+    expect(block.title).toContain("Batch");
   });
 });
 
@@ -344,11 +345,9 @@ describe("agent writes — delete confirm flow (integration)", () => {
       ds,
     );
     expect(confirmation.status).toBe("AWAITING_CONFIRMATION");
-    expect(confirmation.blocks[0]!.type).toBe("delete_confirmation");
     const block = confirmation.blocks[0]!;
-    if (block.type !== "delete_confirmation") {
-      throw new Error("Expected delete_confirmation block");
-    }
+    expect(block.type).toBe("delete_confirmation");
+    if (block.type !== "delete_confirmation") throw new Error("unreachable");
     const pendingActionId = block.pendingActionId;
     expect(pendingActionId).toBeTruthy();
 
@@ -399,9 +398,8 @@ describe("agent writes — delete confirm flow (integration)", () => {
 
     expect(doc.status).toBe("AWAITING_CONFIRMATION");
     const block = doc.blocks[0]!;
-    if (block.type !== "delete_confirmation") {
-      throw new Error("Expected delete_confirmation block");
-    }
+    expect(block.type).toBe("delete_confirmation");
+    if (block.type !== "delete_confirmation") throw new Error("unreachable");
     const pendingActionId = block.pendingActionId;
     expect(pendingActionId).toBeTruthy();
 

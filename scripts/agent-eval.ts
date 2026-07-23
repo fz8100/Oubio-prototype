@@ -37,9 +37,24 @@ const CASES: EvalCase[] = [
     prompt: "compare Acme and Northstar outstanding balances",
     expect: "Acme $4,500 vs Northstar $7,800",
   },
+  {
+    name: "Chart Invoices by Status",
+    prompt: "chart invoices by status",
+    expect: "chart with Pending 5 / Overdue 4 / Paid 4 / Draft 1",
+  },
+  {
+    name: "Read-then-Write: Mark Largest Pending as Paid",
+    prompt: "mark the largest pending invoice as paid",
+    expect: "INV-2026-1047 marked Paid (read-then-write)",
+  },
+  {
+    name: "Out-of-Scope Graceful Surface",
+    prompt: "what's the weather like",
+    expect: "graceful text surface (not ERROR)",
+  },
 ];
 
-function extractFigures(doc: { title: string; blocks: Array<{ type: string; metrics?: Array<{ label: string; value: string }>; rows?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> }> }): string[] {
+function extractFigures(doc: { title: string; status: string; blocks: Array<{ type: string; metrics?: Array<{ label: string; value: string }>; rows?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>>; body?: string; entityLabel?: string; operation?: string }> }): string[] {
   const figures: string[] = [];
   for (const block of doc.blocks) {
     if (block.type === "metric_grid" && block.metrics) {
@@ -55,6 +70,12 @@ function extractFigures(doc: { title: string; blocks: Array<{ type: string; metr
         (d) => `${String(d.category ?? d.constructor.name)}: ${d[Object.keys(d).find((k) => k !== "category") ?? ""]}`,
       );
       figures.push(`chart (${items.join(", ")})`);
+    }
+    if (block.type === "text" && block.body) {
+      figures.push(`text: ${block.body.slice(0, 80)}`);
+    }
+    if (block.type === "change_receipt") {
+      figures.push(`write_receipt: ${block.entityLabel ?? "?"} ${block.operation ?? "?"}`);
     }
   }
   return figures;

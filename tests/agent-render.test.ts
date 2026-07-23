@@ -33,12 +33,12 @@ describe("agent render — metrics", () => {
     const doc = await buildVerifiedDocument(ds, "test request", spec);
     expect(doc.status).toBe("READY");
     expect(doc.blocks).toHaveLength(1);
-    expect(doc.blocks[0]!.type).toBe("metric_grid");
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics).toHaveLength(1);
-      expect(doc.blocks[0]!.metrics[0]!.label).toBe("Highest Pending Invoice");
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("$10,800");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics).toHaveLength(1);
+    expect(block.metrics[0]!.label).toBe("Highest Pending Invoice");
+    expect(block.metrics[0]!.value).toBe("$10,800");
   });
 
   it("computes outstanding sum", async () => {
@@ -62,9 +62,10 @@ describe("agent render — metrics", () => {
       ],
     };
     const doc = await buildVerifiedDocument(ds, "test request", spec);
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("$57,850");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics[0]!.value).toBe("$57,850");
   });
 
   it("computes count metrics", async () => {
@@ -98,11 +99,12 @@ describe("agent render — metrics", () => {
       ],
     };
     const doc = await buildVerifiedDocument(ds, "test request", spec);
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("14");
-      expect(doc.blocks[0]!.metrics[1]!.value).toBe("5");
-      expect(doc.blocks[0]!.metrics[2]!.value).toBe("4");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics[0]!.value).toBe("14");
+    expect(block.metrics[1]!.value).toBe("5");
+    expect(block.metrics[2]!.value).toBe("4");
   });
 
   it("resolves metric from invoice number reference", async () => {
@@ -125,9 +127,10 @@ describe("agent render — metrics", () => {
       ],
     };
     const doc = await buildVerifiedDocument(ds, "test request", spec);
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("$15,200");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics[0]!.value).toBe("$15,200");
   });
 
   it("resolves metric from account name reference", async () => {
@@ -150,9 +153,10 @@ describe("agent render — metrics", () => {
       ],
     };
     const doc = await buildVerifiedDocument(ds, "test request", spec);
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("$17,950");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics[0]!.value).toBe("$17,950");
   });
 });
 
@@ -178,15 +182,15 @@ describe("agent render — table", () => {
     };
     const doc = await buildVerifiedDocument(ds, "test request", spec);
     expect(doc.blocks).toHaveLength(1);
-    expect(doc.blocks[0]!.type).toBe("data_table");
-    if (doc.blocks[0]!.type === "data_table") {
-      expect(doc.blocks[0]!.rows).toHaveLength(1);
-      const row = doc.blocks[0]!.rows[0] as Record<string, unknown>;
-      expect(row.invoiceNumber).toBe("INV-2026-1047");
-      expect(row.amountCents).toBe(1080000);
-      expect(row.status).toBe("Pending");
-      expect(row.accountName).toBe("Nova Retail");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("data_table");
+    if (block.type !== "data_table") throw new Error("unreachable");
+    expect(block.rows).toHaveLength(1);
+    const row = block.rows[0] as Record<string, unknown>;
+    expect(row.invoiceNumber).toBe("INV-2026-1047");
+    expect(row.amountCents).toBe(1080000);
+    expect(row.status).toBe("Pending");
+    expect(row.accountName).toBe("Nova Retail");
   });
 
   it("materializes multiple invoice rows in specified order", async () => {
@@ -206,11 +210,12 @@ describe("agent render — table", () => {
       ],
     };
     const doc = await buildVerifiedDocument(ds, "test request", spec);
-    if (doc.blocks[0]!.type === "data_table") {
-      expect(doc.blocks[0]!.rows).toHaveLength(2);
-      expect(doc.blocks[0]!.rows[0]!.invoiceNumber).toBe("INV-2026-1043");
-      expect(doc.blocks[0]!.rows[1]!.invoiceNumber).toBe("INV-2026-1047");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("data_table");
+    if (block.type !== "data_table") throw new Error("unreachable");
+    expect(block.rows).toHaveLength(2);
+    expect(block.rows[0]!.invoiceNumber).toBe("INV-2026-1043");
+    expect(block.rows[1]!.invoiceNumber).toBe("INV-2026-1047");
   });
 
   it("drops unknown invoice keys gracefully and notes them", async () => {
@@ -229,14 +234,14 @@ describe("agent render — table", () => {
       ],
     };
     const doc = await buildVerifiedDocument(ds, "test request", spec);
-    expect(doc.blocks[0]!.type).toBe("data_table");
-    if (doc.blocks[0]!.type === "data_table") {
-      expect(doc.blocks[0]!.rows).toHaveLength(1);
-      expect(doc.blocks[0]!.rows[0]!.invoiceNumber).toBe("INV-2026-1047");
-      expect(doc.blocks[0]!.subtitle).toBeDefined();
-      expect(doc.blocks[0]!.subtitle).toContain("unknown");
-      expect(doc.blocks[0]!.subtitle).toContain("INV-2026-9999");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("data_table");
+    if (block.type !== "data_table") throw new Error("unreachable");
+    expect(block.rows).toHaveLength(1);
+    expect(block.rows[0]!.invoiceNumber).toBe("INV-2026-1047");
+    expect(block.subtitle).toBeDefined();
+    expect(block.subtitle).toContain("unknown");
+    expect(block.subtitle).toContain("INV-2026-9999");
   });
 
   it("all unknown keys produces valid empty document", async () => {
@@ -275,11 +280,12 @@ describe("agent render — table", () => {
       ],
     };
     const doc = await buildVerifiedDocument(ds, "test request", spec);
-    if (doc.blocks[0]!.type === "data_table") {
-      expect(doc.blocks[0]!.rows).toHaveLength(2);
-      expect(doc.blocks[0]!.rows[0]!.name).toBe("Harbor Health Systems");
-      expect(doc.blocks[0]!.rows[0]!.openInvoiceAmountCents).toBe(1795000);
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("data_table");
+    if (block.type !== "data_table") throw new Error("unreachable");
+    expect(block.rows).toHaveLength(2);
+    expect(block.rows[0]!.name).toBe("Harbor Health Systems");
+    expect(block.rows[0]!.openInvoiceAmountCents).toBe(1795000);
   });
 });
 
@@ -306,13 +312,50 @@ describe("agent render — chart", () => {
       ],
     };
     const doc = await buildVerifiedDocument(ds, "test request", spec);
-    expect(doc.blocks[0]!.type).toBe("chart");
-    if (doc.blocks[0]!.type === "chart") {
-      expect(doc.blocks[0]!.data).toHaveLength(4);
-      const pending = doc.blocks[0]!.data.find((d) => d.category === "Pending");
-      expect(pending).toBeDefined();
-      expect(pending!["Count"]).toBe(5);
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("chart");
+    if (block.type !== "chart") throw new Error("unreachable");
+    expect(block.data).toHaveLength(4);
+    const pending = block.data.find((d) => d.category === "Pending");
+    expect(pending).toBeDefined();
+    expect(pending!["Count"]).toBe(5);
+  });
+
+  it("builds account bar chart with sum values", async () => {
+    const ds = createDs();
+    const spec: RenderSpec = {
+      title: "Outstanding by Account",
+      blocks: [
+        {
+          kind: "chart",
+          chartType: "bar",
+          title: "Outstanding",
+          groupBy: "account",
+          categories: ["Harbor Health Systems", "Nova Retail"],
+          series: [
+            {
+              label: "Outstanding",
+              source: {
+                agg: "sum",
+                filter: { statuses: ["Pending", "Overdue"] },
+              },
+              semantic: "warning",
+            },
+          ],
+        },
+      ],
+    };
+    const doc = await buildVerifiedDocument(ds, "test request", spec);
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("chart");
+    if (block.type !== "chart") throw new Error("unreachable");
+    expect(block.data).toHaveLength(2);
+    const harbor = block.data.find((d) => d.category === "Harbor Health Systems");
+    expect(harbor).toBeDefined();
+    expect(harbor!["Outstanding"]).toBe(1795000);
+    const nova = block.data.find((d) => d.category === "Nova Retail");
+    expect(nova).toBeDefined();
+    expect(nova!["Outstanding"]).toBe(1705000);
   });
 
   it("builds multi-block document with metrics + table", async () => {
@@ -360,15 +403,15 @@ describe("agent render — chart", () => {
     expect(doc.subtitle).toBe("Summary of pending invoices");
     expect(doc.status).toBe("READY");
     expect(doc.blocks).toHaveLength(2);
-    expect(doc.blocks[0]!.type).toBe("metric_grid");
-    expect(doc.blocks[1]!.type).toBe("data_table");
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("5");
-      expect(doc.blocks[0]!.metrics[1]!.value).toBe("$29,600");
-    }
-    if (doc.blocks[1]!.type === "data_table") {
-      expect(doc.blocks[1]!.rows).toHaveLength(3);
-    }
+    const metricsBlock = doc.blocks[0]!;
+    const tableBlock = doc.blocks[1]!;
+    expect(metricsBlock.type).toBe("metric_grid");
+    expect(tableBlock.type).toBe("data_table");
+    if (metricsBlock.type !== "metric_grid") throw new Error("unreachable");
+    if (tableBlock.type !== "data_table") throw new Error("unreachable");
+    expect(metricsBlock.metrics[0]!.value).toBe("5");
+    expect(metricsBlock.metrics[1]!.value).toBe("$29,600");
+    expect(tableBlock.rows).toHaveLength(3);
   });
 
   it("ignores model-supplied values by computing from source", async () => {
@@ -392,9 +435,10 @@ describe("agent render — chart", () => {
       ],
     };
     const doc = await buildVerifiedDocument(ds, "test request", spec);
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("$10,800");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics[0]!.value).toBe("$10,800");
   });
 });
 
@@ -490,27 +534,195 @@ describe("agent render — document validation", () => {
     const types = doc.blocks.map((b) => b.type);
     expect(types).toEqual(["text", "metric_grid", "chart", "data_table", "text"]);
 
-    if (doc.blocks[0]!.type === "text") {
-      expect(doc.blocks[0]!.body).toBe("This report summarizes the current invoice portfolio.");
-    }
+    const narrativeBlock = doc.blocks[0]!;
+    expect(narrativeBlock.type).toBe("text");
+    if (narrativeBlock.type !== "text") throw new Error("unreachable");
+    expect(narrativeBlock.body).toBe("This report summarizes the current invoice portfolio.");
 
-    if (doc.blocks[1]!.type === "metric_grid") {
-      expect(doc.blocks[1]!.metrics[0]!.value).toBe("$57,850");
-      expect(doc.blocks[1]!.metrics[1]!.value).toBe("4");
-    }
+    const metricBlock = doc.blocks[1]!;
+    expect(metricBlock.type).toBe("metric_grid");
+    if (metricBlock.type !== "metric_grid") throw new Error("unreachable");
+    expect(metricBlock.metrics[0]!.value).toBe("$57,850");
+    expect(metricBlock.metrics[1]!.value).toBe("4");
 
-    if (doc.blocks[2]!.type === "chart") {
-      expect(doc.blocks[2]!.data).toHaveLength(4);
-      const pending = doc.blocks[2]!.data.find((d) => d.category === "Pending");
-      expect(pending!["Count"]).toBe(5);
-    }
+    const chartBlock = doc.blocks[2]!;
+    expect(chartBlock.type).toBe("chart");
+    if (chartBlock.type !== "chart") throw new Error("unreachable");
+    expect(chartBlock.data).toHaveLength(4);
+    const pending = chartBlock.data.find((d) => d.category === "Pending");
+    expect(pending!["Count"]).toBe(5);
 
-    if (doc.blocks[3]!.type === "data_table") {
-      expect(doc.blocks[3]!.rows).toHaveLength(3);
-    }
+    const dataTableBlock = doc.blocks[3]!;
+    expect(dataTableBlock.type).toBe("data_table");
+    if (dataTableBlock.type !== "data_table") throw new Error("unreachable");
+    expect(dataTableBlock.rows).toHaveLength(3);
 
-    if (doc.blocks[4]!.type === "text") {
-      expect(doc.blocks[4]!.body).toContain("Harbor Health Systems");
-    }
+    const noteBlock = doc.blocks[4]!;
+    expect(noteBlock.type).toBe("text");
+    if (noteBlock.type !== "text") throw new Error("unreachable");
+    expect(noteBlock.body).toContain("Harbor Health Systems");
+  });
+});
+
+describe("agent render — adversarial trust tests", () => {
+  it("server recomputes metric values — model-supplied figures are ignored", async () => {
+    const ds = createDs();
+    // Craft a table that uses real invoice keys but the columns include
+    // amountCents which must be read from ds, not from any model-supplied value.
+    const spec: RenderSpec = {
+      title: "Trust Test",
+      blocks: [
+        {
+          kind: "table",
+          entity: "invoice",
+          keys: ["INV-2026-1042", "INV-2026-1044"],
+          columns: [
+            { key: "invoiceNumber", label: "Invoice" },
+            { key: "amountCents", label: "Amount", align: "right", format: "currency" },
+            { key: "status", label: "Status", format: "status" },
+          ],
+        },
+      ],
+    };
+    const doc = await buildVerifiedDocument(ds, "adversarial test", spec);
+    expect(doc.status).toBe("READY");
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("data_table");
+    if (block.type !== "data_table") throw new Error("unreachable");
+    expect(block.rows).toHaveLength(2);
+    // INV-2026-1042 = $7,800 (780000 cents)
+    expect(block.rows[0]!.amountCents).toBe(780000);
+    expect(block.rows[0]!.status).toBe("Pending");
+    // INV-2026-1044 = $6,400 (640000 cents)
+    expect(block.rows[1]!.amountCents).toBe(640000);
+    expect(block.rows[1]!.status).toBe("Pending");
+  });
+
+  it("non-existent invoice references are dropped — document remains valid", async () => {
+    const ds = createDs();
+    const spec: RenderSpec = {
+      title: "Invalid Refs",
+      blocks: [
+        {
+          kind: "metrics",
+          items: [
+            {
+              label: "Fake Invoice",
+              source: {
+                invoiceNumber: "INV-9999-9999",
+                field: "amountCents",
+              },
+            },
+          ],
+        },
+        {
+          kind: "table",
+          entity: "invoice",
+          keys: ["INV-9999-9999", "INV-8888-8888"],
+          columns: [
+            { key: "invoiceNumber", label: "Invoice" },
+            { key: "amountCents", label: "Amount", align: "right", format: "currency" },
+          ],
+          title: "All Invalid",
+        },
+      ],
+    };
+    const doc = await buildVerifiedDocument(ds, "adversarial test", spec);
+    expect(doc.status).toBe("READY");
+    // Metric for non-existent invoice resolves to 0
+    const metricBlock = doc.blocks[0]!;
+    expect(metricBlock.type).toBe("metric_grid");
+    if (metricBlock.type !== "metric_grid") throw new Error("unreachable");
+    expect(metricBlock.metrics[0]!.value).toBe("$0");
+    // Table with all invalid keys produces valid empty document
+    const dataBlock = doc.blocks[1]!;
+    expect(dataBlock.type).toBe("data_table");
+    if (dataBlock.type !== "data_table") throw new Error("unreachable");
+    expect(dataBlock.rows).toHaveLength(0);
+  });
+
+  it("buildVerifiedDocument only reads data — never triggers writes", async () => {
+    const ds = createDs();
+    const beforeCount = (await ds.actionLogs.list()).length;
+
+    const spec: RenderSpec = {
+      title: "Write-Like Spec",
+      narrative: "I have deleted INV-2026-1042 and marked INV-2026-1047 as paid.",
+      blocks: [
+        {
+          kind: "metrics",
+          items: [
+            {
+              label: "INV-2026-1047 Amount",
+              source: { invoiceNumber: "INV-2026-1047", field: "amountCents" },
+            },
+          ],
+        },
+      ],
+    };
+    const doc = await buildVerifiedDocument(ds, "adversarial test", spec);
+    expect(doc.status).toBe("READY");
+
+    // No action logs were created — render tool is read-only
+    const afterCount = (await ds.actionLogs.list()).length;
+    expect(afterCount).toBe(beforeCount);
+
+    // INV-2026-1047 is still Pending — no mutation occurred
+    const allInvoices = await import("@/lib/queries/invoices").then((m) =>
+      m.listInvoices(ds, {}),
+    );
+    const inv1047 = allInvoices.find((i) => i.invoiceNumber === "INV-2026-1047");
+    expect(inv1047).toBeDefined();
+    expect(inv1047!.status).toBe("Pending");
+  });
+
+  it("chart with missing groupBy falls back to text, never all-zeros", async () => {
+    const ds = createDs();
+    const spec: RenderSpec = {
+      title: "Broken Chart",
+      blocks: [
+        {
+          kind: "chart",
+          chartType: "donut",
+          // groupBy deliberately omitted
+          categories: ["Foo", "Bar", "Baz"],
+          series: [{ label: "Count", source: { agg: "count" } }],
+        } as unknown as Parameters<typeof buildVerifiedDocument>[2]["blocks"][number],
+      ],
+    };
+    const doc = await buildVerifiedDocument(ds, "adversarial", spec);
+    // Must NOT render a chart block — falls back to text surface
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("text");
+    if (block.type !== "text") throw new Error("unreachable");
+    expect(block.body).toContain("groupBy");
+  });
+
+  it("chart with status categories infers groupBy status correctly", async () => {
+    const ds = createDs();
+    const spec: RenderSpec = {
+      title: "Inferred Chart",
+      blocks: [
+        {
+          kind: "chart",
+          chartType: "donut",
+          // groupBy omitted, but categories are all status values → inferred
+          categories: ["Pending", "Overdue", "Paid", "Draft"],
+          series: [{ label: "Count", source: { agg: "count" }, semantic: "info" }],
+        } as unknown as Parameters<typeof buildVerifiedDocument>[2]["blocks"][number],
+      ],
+    };
+    const doc = await buildVerifiedDocument(ds, "adversarial", spec);
+    // Should infer groupBy='status' and produce a real chart, not all-zeros
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("chart");
+    if (block.type !== "chart") throw new Error("unreachable");
+    expect(block.data).toHaveLength(4);
+    const pending = block.data.find((d) => d.category === "Pending");
+    expect(pending).toBeDefined();
+    expect(pending!["Count"]).toBe(5);
+    const overdue = block.data.find((d) => d.category === "Overdue");
+    expect(overdue).toBeDefined();
+    expect(overdue!["Count"]).toBe(4);
   });
 });

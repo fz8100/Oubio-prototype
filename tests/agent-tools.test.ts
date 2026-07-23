@@ -79,13 +79,41 @@ describe("agent tools — query_invoices", () => {
       ds,
     );
     const allAboveMin = result.compactInvoices!.every(
-      (r) => r.amountCents > 1000000,
+      (r) => r.amountCents >= 1000000,
     );
     const allBelowMax = result.compactInvoices!.every(
       (r) => r.amountCents <= 2000000,
     );
     expect(allAboveMin).toBe(true);
     expect(allBelowMax).toBe(true);
+  });
+
+  it("minimumAmountCents is inclusive — includes invoice at exact boundary", async () => {
+    const ds = createDs();
+    // INV-2026-1047 has 1,080,000 cents
+    const result = await executeReadTool(
+      "query_invoices",
+      { minimumAmountCents: 1080000, statuses: ["Pending"] },
+      ds,
+    );
+    const has1047 = result.compactInvoices!.some(
+      (r) => r.invoiceNumber === "INV-2026-1047",
+    );
+    expect(has1047).toBe(true);
+  });
+
+  it("maximumAmountCents is inclusive — includes invoice at exact boundary", async () => {
+    const ds = createDs();
+    // INV-2026-1048 has 230,000 cents
+    const result = await executeReadTool(
+      "query_invoices",
+      { maximumAmountCents: 230000, statuses: ["Overdue"] },
+      ds,
+    );
+    const has1048 = result.compactInvoices!.some(
+      (r) => r.invoiceNumber === "INV-2026-1048",
+    );
+    expect(has1048).toBe(true);
   });
 
   it("filters by due date range", async () => {

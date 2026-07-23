@@ -11,7 +11,11 @@ import {
 } from "@/lib/dynamo";
 import { AccountRepository } from "@/lib/dynamo/repositories/accounts";
 import { InvoiceRepository } from "@/lib/dynamo/repositories/invoices";
-import { runTransaction, type TransactOperation } from "@/lib/dynamo/transactions";
+import {
+  runTransaction,
+  TransactionConflictError,
+  type TransactOperation,
+} from "@/lib/dynamo/transactions";
 import type { AccountItem, InvoiceItem } from "@/lib/dynamo/entities";
 
 export interface SeedResult {
@@ -115,11 +119,60 @@ export async function seedDatabase(
     })),
   ];
 
-  await runTransaction(operations);
+  const MAX_RETRIES = 3;
+  let lastError: unknown;
 
-  const accountCount = accountItems.length;
-  const invoiceCount = invoiceItems.length;
-  return { accountCount, invoiceCount };
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      if (attempt > 0) {
+        // Re-scan keys on retry — concurrent writes may have changed the table.
+        const retryKeys = await dataAccess.scanAllKeysPublic();
+        const retryTotal =
+          retryKeys.length + accountItems.length + invoiceItems.length;
+        if (retryTotal > SEED_TRANSACTION_LIMIT) {
+          throw new Error(
+            `Transactional seed exceeded ${SEED_TRANSACTION_LIMIT} items (${retryTotal}); wipe or split the fixture.`,
+          );
+        }
+        const retryOps: TransactOperation[] = [
+          ...retryKeys.map((key) => ({ Delete: { Key: key } })),
+          ...accountItems.map((item): TransactOperation => ({
+            Put: {
+              Item: item,
+              ConditionExpression: "attribute_not_exists(PK)",
+            },
+          })),
+          ...invoiceItems.map((item): TransactOperation => ({
+            Put: {
+              Item: item,
+              ConditionExpression: "attribute_not_exists(PK)",
+            },
+          })),
+        ];
+        await runTransaction(retryOps);
+      } else {
+        await runTransaction(operations);
+      }
+      return {
+        accountCount: accountItems.length,
+        invoiceCount: invoiceItems.length,
+      };
+    } catch (error) {
+      if (error instanceof TransactionConflictError) {
+        lastError = error;
+        // Exponential backoff: 100ms, 400ms, 1600ms
+        if (attempt < MAX_RETRIES) {
+          await new Promise((r) => setTimeout(r, 100 * 4 ** attempt));
+        }
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new TransactionConflictError("Seed failed after max retries");
 }
 
 void accountsRepo;

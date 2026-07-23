@@ -9,3 +9,10 @@
 - DeepSeek V4 Flash implements one sprint at a time. Codex must review the actual diff, verify every active-sprint requirement, fix in-scope defects and complete the sprint's Codex acceptance record before work advances.
 - Do not begin a sprint without its checklist and deterministic verification criteria. Do not implement multiple sprint files in one pass.
 - Do not declare work complete until applicable formatting, lint, strict typecheck, tests, build, and `demo:verify` checks pass or any failure is reported precisely.
+
+## Non-negotiables for implementation models (apply to every task, always)
+
+- Every task spec inherits `docs/deepseek-pro.md` §5 (evidence bans), §7 (test proof), and §9 (adversarial audit). If a task file does not reference them, apply them anyway; a standalone spec never waives them.
+- Airtight assertions: never place a correctness `expect` inside an unguarded `if (x.type === …)` narrow — it skips silently and passes falsely. Hard-assert the discriminant first, then narrow, then assert unconditionally. (See the `deepseek-pro.md` §9 grep.)
+- Model-driven features: if a feature depends on the model emitting a specific tool/argument/block shape, prove the real model can produce it — the tool schema and system prompt must expose that shape, and a test must show a spec built to that schema round-trips to correct server output. A mock that hand-writes the shape is not proof.
+- Any acceptance gate you cannot run in this environment (including a live-model eval) → report `INCOMPLETE`/`BLOCKED`, naming the gate and why. Never mark it passed and never silently omit it.

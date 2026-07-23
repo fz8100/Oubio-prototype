@@ -8,6 +8,14 @@ import { formatCentsCompact } from "@/lib/money";
 import { generatedAt, nextId } from "@/lib/canvas/composers-shared";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
 import { executeReadTool } from "@/lib/agent/tools";
+import {
+  getInvoiceField,
+  getAccountField,
+  invoiceFieldLabel,
+  accountFieldLabel,
+  metricIcon,
+  inferGroupBy,
+} from "@/lib/agent/render-helpers";
 import type {
   MetricItem,
   RenderBlock,
@@ -24,39 +32,6 @@ export type {
   AnyRenderBlock,
   RenderSpec,
 } from "@/lib/agent/render-types";
-
-function getInvoiceField(inv: InvoiceRow, field: string): number {
-  if (field === "amountCents") return inv.amountCents;
-  return 0;
-}
-
-function getAccountField(acc: AccountRow, field: string): number {
-  if (field === "openInvoiceAmountCents") return acc.openInvoiceAmountCents;
-  if (field === "openInvoiceCount") return acc.openInvoiceCount;
-  if (field === "mrrCents") return acc.mrrCents;
-  return 0;
-}
-
-function invoiceFieldLabel(field: string): string {
-  if (field === "amountCents") return "Amount";
-  return field;
-}
-
-function accountFieldLabel(field: string): string {
-  if (field === "openInvoiceAmountCents") return "Open Amount";
-  if (field === "openInvoiceCount") return "Open Invoices";
-  if (field === "mrrCents") return "MRR";
-  return field;
-}
-
-const METRIC_ICONS: Record<string, "invoice" | "clock" | "dollar" | "account" | "trend"> = {
-  amountCents: "dollar",
-  openInvoiceAmountCents: "dollar",
-  mrrCents: "dollar",
-  openInvoiceCount: "invoice",
-};
-
-function metricIcon(field: string): "invoice" | "clock" | "dollar" | "account" | "trend" { return METRIC_ICONS[field] ?? "trend"; }
 
 async function resolveMetricValue(
   ds: DataSource,
@@ -215,6 +190,19 @@ async function buildChartBlock(
   ds: DataSource,
   block: RenderChartBlock,
 ): Promise<CanvasDocument["blocks"][number]> {
+  let groupBy = block.groupBy as string | undefined;
+  if (!groupBy || (groupBy !== "status" && groupBy !== "account")) {
+    groupBy = inferGroupBy(block.categories) ?? undefined;
+  }
+  if (!groupBy) {
+    return {
+      type: "text",
+      id: nextId("agent-chart-fallback"),
+      body: "Chart could not be rendered: a valid groupBy dimension (status or account) is required.",
+      tone: "neutral" as const,
+    };
+  }
+
   const seriesGroups: Array<{ label: string; groups: Map<string, number> }> = [];
   for (const series of block.series) {
     const result = await executeReadTool(
@@ -222,7 +210,7 @@ async function buildChartBlock(
       {
         metric: series.source.agg,
         field: series.source.field ?? "amountCents",
-        groupBy: block.groupBy,
+        groupBy,
         filter: series.source.filter ?? {},
       },
       ds,

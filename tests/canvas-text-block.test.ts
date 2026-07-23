@@ -148,10 +148,10 @@ describe("canvas document with text block", () => {
     const doc = await buildVerifiedDocument(ds, "test", spec);
     expect(doc.status).toBe("READY");
     expect(doc.blocks).toHaveLength(1);
-    expect(doc.blocks[0]!.type).toBe("text");
-    if (doc.blocks[0]!.type === "text") {
-      expect(doc.blocks[0]!.body).toBe("This is an LLM-generated narrative about the data.");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("text");
+    if (block.type !== "text") throw new Error("unreachable");
+    expect(block.body).toBe("This is an LLM-generated narrative about the data.");
   });
 
   it("buildVerifiedDocument produces a text block from narrative field", async () => {
@@ -171,10 +171,10 @@ describe("canvas document with text block", () => {
     const doc = await buildVerifiedDocument(ds, "test", spec);
     expect(doc.status).toBe("READY");
     expect(doc.blocks).toHaveLength(2);
-    expect(doc.blocks[0]!.type).toBe("text");
+    const textBlock = doc.blocks[0]!;
+    expect(textBlock.type).toBe("text");
+    if (textBlock.type !== "text") throw new Error("unreachable");
+    expect(textBlock.body).toBe("Executive summary of the financial analysis.");
     expect(doc.blocks[1]!.type).toBe("metric_grid");
-    if (doc.blocks[0]!.type === "text") {
-      expect(doc.blocks[0]!.body).toBe("Executive summary of the financial analysis.");
-    }
   });
 });

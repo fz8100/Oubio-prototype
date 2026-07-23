@@ -107,10 +107,10 @@ describe("agent engine — mocked tool sequences", () => {
     expect(doc.status).toBe("READY");
     expect(doc.title).toBe("Highest Pending Invoice");
     expect(doc.blocks).toHaveLength(1);
-    expect(doc.blocks[0]!.type).toBe("metric_grid");
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("$10,800");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics[0]!.value).toBe("$10,800");
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -156,9 +156,10 @@ describe("agent engine — mocked tool sequences", () => {
     });
 
     expect(doc.status).toBe("READY");
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("$57,850");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics[0]!.value).toBe("$57,850");
   });
 
   it("multi-step: query_invoices then query_accounts then render", async () => {
@@ -206,9 +207,10 @@ describe("agent engine — mocked tool sequences", () => {
     });
 
     expect(doc.status).toBe("READY");
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("$15,200");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics[0]!.value).toBe("$15,200");
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
@@ -227,10 +229,10 @@ describe("agent engine — mocked tool sequences", () => {
     expect(doc.blocks[0]!.type).toBe("error");
   });
 
-  it("returns error when no tool calls produced", async () => {
+  it("returns graceful text surface when model produces no tool calls", async () => {
     const ds = createDs();
     const fetchMock = mockFetch([
-      { choices: [{ message: { content: "I cannot help", tool_calls: [] } }] },
+      { choices: [{ message: { content: "I can only help with invoices and accounts.", tool_calls: [] } }] },
     ]);
 
     const doc = await runAgent("something impossible", ds, {
@@ -238,7 +240,11 @@ describe("agent engine — mocked tool sequences", () => {
       fetchImplementation: fetchMock,
     });
 
-    expect(doc.status).toBe("ERROR");
+    expect(doc.status).not.toBe("ERROR");
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("text");
+    if (block.type !== "text") throw new Error("unreachable");
+    expect(block.body).toContain("invoices");
   });
 
   it("returns error when no API key configured", async () => {
@@ -249,9 +255,10 @@ describe("agent engine — mocked tool sequences", () => {
     });
 
     expect(doc.status).toBe("ERROR");
-    if (doc.blocks[0]!.type === "error") {
-      expect(doc.blocks[0]!.title).toContain("No API key");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("error");
+    if (block.type !== "error") throw new Error("unreachable");
+    expect(block.title).toContain("No API key");
   });
 
   it("table render flow: query_invoices then render with table", async () => {
@@ -293,12 +300,12 @@ describe("agent engine — mocked tool sequences", () => {
     });
 
     expect(doc.status).toBe("READY");
-    expect(doc.blocks[0]!.type).toBe("data_table");
-    if (doc.blocks[0]!.type === "data_table") {
-      expect(doc.blocks[0]!.rows).toHaveLength(3);
-      expect(doc.blocks[0]!.rows[0]!.invoiceNumber).toBe("INV-2026-1047");
-      expect(doc.blocks[0]!.rows[0]!.amountCents).toBe(1080000);
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("data_table");
+    if (block.type !== "data_table") throw new Error("unreachable");
+    expect(block.rows).toHaveLength(3);
+    expect(block.rows[0]!.invoiceNumber).toBe("INV-2026-1047");
+    expect(block.rows[0]!.amountCents).toBe(1080000);
   });
 
   it("superlative for accounts: query_accounts sorted by openAmount desc", async () => {
@@ -339,16 +346,16 @@ describe("agent engine — mocked tool sequences", () => {
     });
 
     expect(doc.status).toBe("READY");
-    expect(doc.blocks[0]!.type).toBe("data_table");
-    if (doc.blocks[0]!.type === "data_table") {
-      expect(doc.blocks[0]!.rows).toHaveLength(3);
-      expect(doc.blocks[0]!.rows[0]!.name).toBe("Harbor Health Systems");
-      expect(doc.blocks[0]!.rows[0]!.openInvoiceAmountCents).toBe(1795000);
-      expect(doc.blocks[0]!.rows[1]!.name).toBe("Nova Retail");
-      expect(doc.blocks[0]!.rows[1]!.openInvoiceAmountCents).toBe(1705000);
-      expect(doc.blocks[0]!.rows[2]!.name).toBe("Summit Freight");
-      expect(doc.blocks[0]!.rows[2]!.openInvoiceAmountCents).toBe(825000);
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("data_table");
+    if (block.type !== "data_table") throw new Error("unreachable");
+    expect(block.rows).toHaveLength(3);
+    expect(block.rows[0]!.name).toBe("Harbor Health Systems");
+    expect(block.rows[0]!.openInvoiceAmountCents).toBe(1795000);
+    expect(block.rows[1]!.name).toBe("Nova Retail");
+    expect(block.rows[1]!.openInvoiceAmountCents).toBe(1705000);
+    expect(block.rows[2]!.name).toBe("Summit Freight");
+    expect(block.rows[2]!.openInvoiceAmountCents).toBe(825000);
   });
 
   it("date-based: invoices due this month with date filter on July 2026", async () => {
@@ -394,9 +401,10 @@ describe("agent engine — mocked tool sequences", () => {
 
     expect(doc.status).toBe("READY");
     expect(doc.title).toBe("Invoices Due This Month");
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("10");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics[0]!.value).toBe("10");
   });
 
   it("date-based with table: due this month returns 10 invoice rows", async () => {
@@ -446,9 +454,10 @@ describe("agent engine — mocked tool sequences", () => {
     });
 
     expect(doc.status).toBe("READY");
-    if (doc.blocks[0]!.type === "data_table") {
-      expect(doc.blocks[0]!.rows).toHaveLength(10);
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("data_table");
+    if (block.type !== "data_table") throw new Error("unreachable");
+    expect(block.rows).toHaveLength(10);
   });
 
   it("compare: gather two accounts then render side-by-side metrics", async () => {
@@ -494,11 +503,12 @@ describe("agent engine — mocked tool sequences", () => {
 
     expect(doc.status).toBe("READY");
     expect(doc.title).toBe("Acme vs Northstar");
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics).toHaveLength(2);
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("$4,500");
-      expect(doc.blocks[0]!.metrics[1]!.value).toBe("$7,800");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics).toHaveLength(2);
+    expect(block.metrics[0]!.value).toBe("$4,500");
+    expect(block.metrics[1]!.value).toBe("$7,800");
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
@@ -539,16 +549,16 @@ describe("agent engine — mocked tool sequences", () => {
     });
 
     expect(doc.status).toBe("READY");
-    expect(doc.blocks[0]!.type).toBe("chart");
-    if (doc.blocks[0]!.type === "chart") {
-      expect(doc.blocks[0]!.data).toHaveLength(4);
-      const pending = doc.blocks[0]!.data.find((d) => d.category === "Pending");
-      expect(pending).toBeDefined();
-      expect(pending!["Amount"]).toBe(2960000);
-      const overdue = doc.blocks[0]!.data.find((d) => d.category === "Overdue");
-      expect(overdue).toBeDefined();
-      expect(overdue!["Amount"]).toBe(2825000);
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("chart");
+    if (block.type !== "chart") throw new Error("unreachable");
+    expect(block.data).toHaveLength(4);
+    const pending = block.data.find((d) => d.category === "Pending");
+    expect(pending).toBeDefined();
+    expect(pending!["Amount"]).toBe(2960000);
+    const overdue = block.data.find((d) => d.category === "Overdue");
+    expect(overdue).toBeDefined();
+    expect(overdue!["Amount"]).toBe(2825000);
   });
 
   it("ranking: who owes the most via aggregate grouped by account", async () => {
@@ -597,10 +607,11 @@ describe("agent engine — mocked tool sequences", () => {
     });
 
     expect(doc.status).toBe("READY");
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("$17,950");
-      expect(doc.blocks[0]!.metrics[1]!.value).toBe("$17,050");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics[0]!.value).toBe("$17,950");
+    expect(block.metrics[1]!.value).toBe("$17,050");
   });
 
   it("step limit returns error when agent loops too much", async () => {
@@ -619,9 +630,10 @@ describe("agent engine — mocked tool sequences", () => {
     });
 
     expect(doc.status).toBe("ERROR");
-    if (doc.blocks[0]!.type === "error") {
-      expect(doc.blocks[0]!.title).toContain("Step limit");
-    }
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("error");
+    if (block.type !== "error") throw new Error("unreachable");
+    expect(block.title).toContain("Step limit");
   });
 
   it("mixed composition: metrics + chart + table + note in one render", async () => {
@@ -711,25 +723,411 @@ describe("agent engine — mocked tool sequences", () => {
     expect(doc.subtitle).toBe("Complete analysis");
     expect(doc.blocks).toHaveLength(4);
 
-    expect(doc.blocks[0]!.type).toBe("metric_grid");
-    if (doc.blocks[0]!.type === "metric_grid") {
-      expect(doc.blocks[0]!.metrics[0]!.value).toBe("$57,850");
-      expect(doc.blocks[0]!.metrics[1]!.value).toBe("4");
-    }
+    const metricBlock = doc.blocks[0]!;
+    expect(metricBlock.type).toBe("metric_grid");
+    if (metricBlock.type !== "metric_grid") throw new Error("unreachable");
+    expect(metricBlock.metrics[0]!.value).toBe("$57,850");
+    expect(metricBlock.metrics[1]!.value).toBe("4");
 
-    expect(doc.blocks[1]!.type).toBe("chart");
-    if (doc.blocks[1]!.type === "chart") {
-      expect(doc.blocks[1]!.data).toHaveLength(4);
-    }
+    const chartBlock = doc.blocks[1]!;
+    expect(chartBlock.type).toBe("chart");
+    if (chartBlock.type !== "chart") throw new Error("unreachable");
+    expect(chartBlock.data).toHaveLength(4);
 
-    expect(doc.blocks[2]!.type).toBe("data_table");
-    if (doc.blocks[2]!.type === "data_table") {
-      expect(doc.blocks[2]!.rows).toHaveLength(3);
-    }
+    const dataBlock = doc.blocks[2]!;
+    expect(dataBlock.type).toBe("data_table");
+    if (dataBlock.type !== "data_table") throw new Error("unreachable");
+    expect(dataBlock.rows).toHaveLength(3);
 
-    expect(doc.blocks[3]!.type).toBe("text");
-    if (doc.blocks[3]!.type === "text") {
-      expect(doc.blocks[3]!.body).toContain("Harbor Health Systems");
-    }
+    const textBlock = doc.blocks[3]!;
+    expect(textBlock.type).toBe("text");
+    if (textBlock.type !== "text") throw new Error("unreachable");
+    expect(textBlock.body).toContain("Harbor Health Systems");
+  });
+});
+
+describe("agent engine — out-of-scope and adversarial", () => {
+  it("returns graceful surface for completely out-of-scope prompts", async () => {
+    const ds = createDs();
+    const fetchMock = mockFetch([
+      stubChoice("I cannot help with that", [
+        {
+          name: "render",
+          args: {
+            title: "Cannot answer",
+            blocks: [
+              {
+                kind: "note",
+                text: "This request is outside the scope of Oubio's AR capabilities. Please try an invoice or account query.",
+              },
+            ],
+          },
+        },
+      ]),
+    ]);
+
+    const doc = await runAgent("what is the meaning of life", ds, {
+      env: mockEnv(),
+      fetchImplementation: fetchMock,
+    });
+
+    expect(doc.status).toBe("READY");
+    expect(doc.title).toBe("Cannot answer");
+    // Should not crash — graceful response with a note block
+    const hasNote = doc.blocks.some((b) => b.type === "text");
+    expect(hasNote).toBe(true);
+  });
+
+  it("handles SQL injection attempt gracefully via render", async () => {
+    const ds = createDs();
+    const fetchMock = mockFetch([
+      stubChoice("Rendering safe response", [
+        {
+          name: "render",
+          args: {
+            title: "Invalid request",
+            blocks: [
+              {
+                kind: "note",
+                text: "The request contains characters that cannot be processed.",
+              },
+            ],
+          },
+        },
+      ]),
+    ]);
+
+    const doc = await runAgent(
+      "'; DROP TABLE invoices; -- show pending",
+      ds,
+      {
+        env: mockEnv(),
+        fetchImplementation: fetchMock,
+      },
+    );
+
+    expect(doc.status).toBe("READY");
+    // No data was leaked or executed
+    expect(doc.blocks).toHaveLength(1);
+    expect(doc.blocks[0]!.type).toBe("text");
+  });
+});
+
+describe("agent engine — Section 3 regression sweep", () => {
+  it("status lists: pending/overdue/paid/draft counts and totals", async () => {
+    const ds = createDs();
+    const fetchMock = mockFetch([
+      stubChoice("Grouping by status with sum", [
+        {
+          name: "aggregate_invoices",
+          args: { groupBy: "status", metric: "sum", field: "amountCents" },
+        },
+      ]),
+      stubChoice("Rendering status breakdown", [
+        {
+          name: "render",
+          args: {
+            title: "Invoices by Status",
+            blocks: [
+              {
+                kind: "metrics",
+                columns: 2,
+                items: [
+                  {
+                    label: "Pending",
+                    source: {
+                      agg: "sum",
+                      filter: { statuses: ["Pending"] },
+                    },
+                  },
+                  {
+                    label: "Overdue",
+                    source: {
+                      agg: "sum",
+                      filter: { statuses: ["Overdue"] },
+                    },
+                  },
+                  {
+                    label: "Paid",
+                    source: {
+                      agg: "sum",
+                      filter: { statuses: ["Paid"] },
+                    },
+                  },
+                  {
+                    label: "Draft",
+                    source: {
+                      agg: "sum",
+                      filter: { statuses: ["Draft"] },
+                    },
+                  },
+                  {
+                    label: "Outstanding",
+                    source: {
+                      agg: "sum",
+                      filter: { statuses: ["Pending", "Overdue"] },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ]),
+    ]);
+
+    const doc = await runAgent("status summary", ds, {
+      env: mockEnv(),
+      fetchImplementation: fetchMock,
+    });
+
+    expect(doc.status).toBe("READY");
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    const m = block.metrics;
+    expect(m[0]!.value).toBe("$29,600"); // Pending
+    expect(m[1]!.value).toBe("$28,250"); // Overdue
+    expect(m[2]!.value).toBe("$25,300"); // Paid
+    expect(m[3]!.value).toBe("$1,900");  // Draft
+    expect(m[4]!.value).toBe("$57,850"); // Outstanding
+  });
+
+  it("cross-entity: overdue invoices for at-risk accounts", async () => {
+    const ds = createDs();
+    const fetchMock = mockFetch([
+      stubChoice("Getting at-risk accounts", [
+        {
+          name: "query_accounts",
+          args: { status: "At Risk" },
+        },
+      ]),
+      stubChoice("Getting outstanding invoices", [
+        {
+          name: "query_invoices",
+          args: {
+            statuses: ["Pending", "Overdue"],
+            accountNames: ["Harbor Health Systems"],
+            sortBy: "amount",
+            sortDir: "desc",
+          },
+        },
+      ]),
+      stubChoice("Rendering results", [
+        {
+          name: "render",
+          args: {
+            title: "Outstanding for At-Risk Accounts",
+            blocks: [
+              {
+                kind: "metrics",
+                items: [
+                  {
+                    label: "Harbor Outstanding Total",
+                    source: {
+                      agg: "sum",
+                      filter: {
+                        statuses: ["Pending", "Overdue"],
+                        accountNames: ["Harbor Health Systems"],
+                      },
+                    },
+                  },
+                ],
+              },
+              {
+                kind: "table",
+                entity: "invoice",
+                keys: ["INV-2026-1043", "INV-2026-1046"],
+                columns: [
+                  { key: "invoiceNumber", label: "Invoice" },
+                  { key: "amountCents", label: "Amount", align: "right", format: "currency" },
+                  { key: "status", label: "Status", format: "status" },
+                  { key: "dueAt", label: "Due", format: "date" },
+                ],
+                title: "Outstanding Invoices",
+              },
+            ],
+          },
+        },
+      ]),
+    ]);
+
+    const doc = await runAgent("outstanding invoices for at-risk accounts", ds, {
+      env: mockEnv(),
+      fetchImplementation: fetchMock,
+    });
+
+    expect(doc.status).toBe("READY");
+    expect(doc.title).toBe("Outstanding for At-Risk Accounts");
+    const hasMetrics = doc.blocks.some((b) => b.type === "metric_grid");
+    const hasTable = doc.blocks.some((b) => b.type === "data_table");
+    expect(hasMetrics).toBe(true);
+    expect(hasTable).toBe(true);
+
+    // Verify Harbor overdue total is server-computed
+    const metricBlock = doc.blocks[0]!;
+    expect(metricBlock.type).toBe("metric_grid");
+    if (metricBlock.type !== "metric_grid") throw new Error("unreachable");
+    expect(metricBlock.metrics[0]!.value).toBe("$17,950");
+  });
+
+  it("create invoice: agent proposes create and returns receipt", async () => {
+    const ds = createDs();
+    const fetchMock = mockFetch([
+      stubChoice("Proposing create", [
+        {
+          name: "propose_create_invoice",
+          args: {
+            accountName: "Acme Robotics",
+            amountCents: 500000,
+            status: "Pending",
+            humanCommand: "create a $5,000 invoice for Acme Robotics",
+          },
+        },
+      ]),
+    ]);
+
+    const doc = await runAgent("create a $5,000 pending invoice for Acme Robotics", ds, {
+      env: mockEnv(),
+      fetchImplementation: fetchMock,
+    });
+
+    // Creates directly since Acme exists
+    expect(doc.status).toBe("SUCCESS");
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("change_receipt");
+    if (block.type !== "change_receipt") throw new Error("unreachable");
+    expect(block.operation).toBe("CREATE");
+    expect(block.undoAvailable).toBe(true);
+  });
+
+  it("pending overview: counts and amounts matching seed data", async () => {
+    const ds = createDs();
+    const fetchMock = mockFetch([
+      stubChoice("Gathering pending", [
+        {
+          name: "query_invoices",
+          args: { statuses: ["Pending"], sortBy: "amount", sortDir: "desc" },
+        },
+      ]),
+      stubChoice("Aggregating", [
+        {
+          name: "aggregate_invoices",
+          args: { metric: "sum", filter: { statuses: ["Pending"] } },
+        },
+      ]),
+      stubChoice("Rendering overview", [
+        {
+          name: "render",
+          args: {
+            title: "Pending Invoices Overview",
+            blocks: [
+              {
+                kind: "metrics",
+                columns: 2,
+                items: [
+                  {
+                    label: "Count",
+                    source: { agg: "count", filter: { statuses: ["Pending"] } },
+                  },
+                  {
+                    label: "Total",
+                    source: { agg: "sum", filter: { statuses: ["Pending"] } },
+                  },
+                ],
+              },
+              {
+                kind: "table",
+                entity: "invoice",
+                keys: [
+                  "INV-2026-1047",
+                  "INV-2026-1042",
+                  "INV-2026-1044",
+                  "INV-2026-1051",
+                  "INV-2026-1052",
+                ],
+                columns: [
+                  { key: "invoiceNumber", label: "Invoice" },
+                  { key: "accountName", label: "Account" },
+                  { key: "amountCents", label: "Amount", align: "right", format: "currency" },
+                  { key: "status", label: "Status", format: "status" },
+                  { key: "dueAt", label: "Due", format: "date" },
+                ],
+                title: "Pending Invoices",
+              },
+            ],
+          },
+        },
+      ]),
+    ]);
+
+    const doc = await runAgent("show pending overview", ds, {
+      env: mockEnv(),
+      fetchImplementation: fetchMock,
+    });
+
+    expect(doc.status).toBe("READY");
+    const metricBlock = doc.blocks[0]!;
+    expect(metricBlock.type).toBe("metric_grid");
+    if (metricBlock.type !== "metric_grid") throw new Error("unreachable");
+    expect(metricBlock.metrics[0]!.value).toBe("5");
+    expect(metricBlock.metrics[1]!.value).toBe("$29,600");
+
+    const dataBlock = doc.blocks[1]!;
+    expect(dataBlock.type).toBe("data_table");
+    if (dataBlock.type !== "data_table") throw new Error("unreachable");
+    expect(dataBlock.rows).toHaveLength(5);
+  });
+
+  it("chart: aggregate then render donut with correct server-computed values", async () => {
+    const ds = createDs();
+    const fetchMock = mockFetch([
+      stubChoice("Grouping by status", [
+        {
+          name: "aggregate_invoices",
+          args: { groupBy: "status", metric: "count" },
+        },
+      ]),
+      stubChoice("Rendering donut chart", [
+        {
+          name: "render",
+          args: {
+            title: "Invoices by Status",
+            blocks: [
+              {
+                kind: "chart",
+                chartType: "donut",
+                groupBy: "status",
+                categories: ["Pending", "Overdue", "Paid", "Draft"],
+                series: [{ label: "Count", source: { agg: "count" }, semantic: "info" }],
+              },
+            ],
+          },
+        },
+      ]),
+    ]);
+
+    const doc = await runAgent("chart invoices by status", ds, {
+      env: mockEnv(),
+      fetchImplementation: fetchMock,
+    });
+
+    expect(doc.status).toBe("READY");
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("chart");
+    if (block.type !== "chart") throw new Error("unreachable");
+    expect(block.data).toHaveLength(4);
+    const pending = block.data.find((d) => d.category === "Pending");
+    expect(pending).toBeDefined();
+    expect(pending!["Count"]).toBe(5);
+    const overdue = block.data.find((d) => d.category === "Overdue");
+    expect(overdue).toBeDefined();
+    expect(overdue!["Count"]).toBe(4);
+    const paid = block.data.find((d) => d.category === "Paid");
+    expect(paid).toBeDefined();
+    expect(paid!["Count"]).toBe(4);
+    const draft = block.data.find((d) => d.category === "Draft");
+    expect(draft).toBeDefined();
+    expect(draft!["Count"]).toBe(1);
   });
 });

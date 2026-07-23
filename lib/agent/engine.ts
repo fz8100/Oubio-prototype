@@ -147,10 +147,28 @@ export async function runAgent(
 
     const toolCalls = reply.tool_calls;
     if (!toolCalls || toolCalls.length === 0) {
-      return composeErrorDoc(
-        "No tool calls",
-        "The model did not produce any tool calls. Please rephrase your request.",
-      );
+      // Model responded with prose but no tool calls — render as graceful
+      // text surface, not an error. Genuine transport failures (callChat
+      // returning null) and step-cap remain ERROR surfaces.
+      const body =
+        reply.content && reply.content.trim().length > 0
+          ? reply.content.trim()
+          : "I can only help with invoices and accounts. Please try rephrasing your request.";
+      return {
+        id: nextId("agent-text"),
+        requestLabel: request,
+        title: "Response",
+        status: "READY" as const,
+        generatedAt: generatedAt(),
+        blocks: [
+          {
+            type: "text" as const,
+            id: nextId("agent-text-block"),
+            body,
+            tone: "neutral" as const,
+          },
+        ],
+      };
     }
 
     messages.push({

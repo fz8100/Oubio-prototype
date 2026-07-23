@@ -1,7 +1,7 @@
-# Reusable Minimax m3 Sprint Repair Protocol
+# Reusable DeepSeek Sprint Repair Protocol
 
-Use this same prompt for every sprint. When submitting it to # Reusable Minimax m3 Sprint Repair Protocol
-, append exactly one runtime line:
+Use this same prompt for every sprint. When submitting it to the implementation
+model, append exactly one runtime line:
 
 ```text
 ACTIVE_SPRINT=01
@@ -220,7 +220,8 @@ For every active finding and requirement, choose the applicable proof:
 - every registered discriminant renders meaningful DOM;
 - exact deterministic scenario values from the live database;
 - unsupported, invalid, empty, API failure, retry, persistence, conflict, confirmation, history, and undo behavior as owned by the sprint;
-- no chat framing and no model-generated executable UI/code.
+- no chat framing and no model-generated executable UI/code;
+- if a feature depends on the model emitting a specific tool/argument/block shape, the tool schema AND system prompt must expose that shape, and a test must prove a spec built to that schema round-trips to correct server output. A hand-written mock that bypasses the schema/prompt the model actually sees is NOT proof that the live model can produce the feature.
 
 Missing fixtures must fail loudly. Do not use `.skip`, `.only`, arbitrary sleeps, broad catches, or weakened assertions.
 
@@ -289,6 +290,18 @@ unrequested non-English text
 
 Inspect every match; do not rely only on search count.
 
+Then run this airtight-assertion check and paste its output:
+
+```text
+grep -nB1 'if (.*\.type ===' tests/**/*.test.ts
+```
+
+For every hit, the immediately preceding line MUST be a hard discriminant
+assertion (`expect(...type).toBe(...)`). A correctness `expect` inside an
+unguarded `if (x.type === …)` narrow skips silently and passes falsely — it is a
+defect even when the suite is green. Convert each to: hard-assert the discriminant
+first, then narrow, then assert unconditionally.
+
 ## 10. Final verification
 
 After focused repair and adversarial audit pass, run:
@@ -309,6 +322,8 @@ git status --short
 ```
 
 Run only commands that exist and are applicable at the active stage. If a universal command is intentionally unavailable, cite the active sprint/specification rule proving why. Never silently omit it.
+
+If a required acceptance gate cannot be executed in this environment — for example a live-model evaluation that needs an API key you do not have — you must report it as `INCOMPLETE`/`BLOCKED`, naming the gate and the exact reason it could not run. Never mark such a gate passed, never infer its result from mocked tests, and never drop it silently. An un-run gate is an open gate.
 
 If a command fails:
 

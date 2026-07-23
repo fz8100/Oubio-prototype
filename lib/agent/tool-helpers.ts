@@ -97,7 +97,7 @@ export function applyInvoiceFilters(
   }
   if (filter.minimumAmountCents !== undefined) {
     const min = filter.minimumAmountCents;
-    result = result.filter((inv) => inv.amountCents > min);
+    result = result.filter((inv) => inv.amountCents >= min);
   }
   if (filter.maximumAmountCents !== undefined) {
     const max = filter.maximumAmountCents;
