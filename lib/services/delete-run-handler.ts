@@ -3,20 +3,24 @@ import type { CanvasDocument } from "@/lib/canvas/schema";
 import { getInvoiceByNumber } from "@/lib/queries/invoices";
 import { prepareDeleteInvoice } from "@/lib/services/delete-invoice";
 import { composeDeleteConfirmation, composeErrorSurface, composeRecordNotFoundSurface } from "@/lib/canvas/composers";
-import type { DeleteInvoicePlan } from "@/lib/planner/schema";
+
+export interface DeleteInvoiceRunInput {
+  invoiceNumber: string;
+  humanReadable: string;
+}
 
 export async function handleDeleteInvoiceRun(
   ds: DataSource,
-  plan: DeleteInvoicePlan,
+  input: DeleteInvoiceRunInput,
 ): Promise<CanvasDocument> {
   try {
-    const invoice = await getInvoiceByNumber(ds, plan.arguments.invoiceNumber);
+    const invoice = await getInvoiceByNumber(ds, input.invoiceNumber);
     if (!invoice) {
-      return composeRecordNotFoundSurface(plan.arguments.invoiceNumber);
+      return composeRecordNotFoundSurface(input.invoiceNumber);
     }
 
     const prepared = await prepareDeleteInvoice(ds, {
-      command: plan.humanReadable,
+      command: input.humanReadable,
       invoice,
     });
 

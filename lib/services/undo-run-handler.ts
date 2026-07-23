@@ -19,7 +19,10 @@ import {
   blockUndoInvoiceCreate,
 } from "@/lib/services/invoice-undo-blocked";
 import { restoreDeletedInvoice } from "@/lib/services/delete-restore";
-import type { UndoPlan } from "@/lib/planner/schema";
+
+export interface UndoRunInput {
+  actionType?: "UPDATE_INVOICE" | "CREATE_INVOICE" | "DELETE_INVOICE";
+}
 
 function undoReceiptFromResult(
   result: UndoResult,
@@ -38,11 +41,11 @@ function undoReceiptFromResult(
 
 export async function handleUndoRun(
   ds: DataSource,
-  plan: UndoPlan,
+  input: UndoRunInput,
 ): Promise<CanvasDocument> {
   try {
     const entityType = "Invoice";
-    const actionType = plan.arguments.actionType ?? "UPDATE_INVOICE";
+    const actionType = input.actionType ?? "UPDATE_INVOICE";
     const last = await undoLast(ds, { entityType, actionType });
 
     if (!last) {

@@ -227,10 +227,7 @@ async function executeProposedDelete(
 
   try {
     return await handleDeleteInvoiceRun(ds, {
-      intent: "DELETE_INVOICE",
-      operation: "prepare_invoice_delete",
-      arguments: { invoiceNumber },
-      presentationKey: "invoice_delete_confirmation",
+      invoiceNumber,
       humanReadable: `Delete invoice ${invoiceNumber}`,
     });
   } catch (error) {
