@@ -30,6 +30,17 @@ export interface AgentOptions {
   fetchImplementation?: typeof fetch;
   maxSteps?: number;
   callTimeoutMs?: number;
+  /** Total LLM call attempts per step (1 = no retry). Default 3. */
+  maxLlmAttempts?: number;
+  /** Base backoff between LLM retries in ms (scaled by attempt). Default 400. */
+  llmRetryDelayMs?: number;
+}
+
+const MAX_LLM_ATTEMPTS = 3;
+const LLM_RETRY_DELAY_MS = 400;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function chatEndpoint(): string | null {
@@ -42,14 +53,19 @@ function chatEndpoint(): string | null {
   return null;
 }
 
-async function callChat(
+type ChatReply = { content: string; tool_calls?: ToolCall[] };
+type ChatAttempt =
+  | { ok: true; reply: ChatReply }
+  | { ok: false; retryable: boolean };
+
+async function callChatOnce(
   messages: ChatMessage[],
   apiKey: string,
   fetchImpl: typeof fetch,
   timeoutMs: number,
-): Promise<{ content: string; tool_calls?: ToolCall[] } | null> {
+): Promise<ChatAttempt> {
   const url = chatEndpoint();
-  if (!url) return null;
+  if (!url) return { ok: false, retryable: false };
   try {
     const response = await fetchImpl(url, {
       method: "POST",
@@ -66,19 +82,47 @@ async function callChat(
       }),
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      // Rate limits (429) and server errors (5xx) are transient — retry.
+      // Other 4xx (bad request/auth) will not improve on retry.
+      const retryable = response.status === 429 || response.status >= 500;
+      return { ok: false, retryable };
+    }
     const json: unknown = await response.json();
     const message = (json as { choices?: Array<{ message?: unknown }> })?.choices?.[0]
       ?.message;
-    if (typeof message !== "object" || message === null) return null;
+    if (typeof message !== "object" || message === null) {
+      return { ok: false, retryable: true };
+    }
     const m = message as { content?: unknown; tool_calls?: unknown };
     return {
-      content: typeof m.content === "string" ? m.content : "",
-      tool_calls: Array.isArray(m.tool_calls) ? (m.tool_calls as ToolCall[]) : undefined,
+      ok: true,
+      reply: {
+        content: typeof m.content === "string" ? m.content : "",
+        tool_calls: Array.isArray(m.tool_calls) ? (m.tool_calls as ToolCall[]) : undefined,
+      },
     };
   } catch {
-    return null;
+    // Network error or timeout (AbortSignal) — transient, retry.
+    return { ok: false, retryable: true };
   }
+}
+
+async function callChat(
+  messages: ChatMessage[],
+  apiKey: string,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+  maxAttempts: number,
+  retryDelayMs: number,
+): Promise<ChatReply | null> {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const result = await callChatOnce(messages, apiKey, fetchImpl, timeoutMs);
+    if (result.ok) return result.reply;
+    if (!result.retryable || attempt === maxAttempts) return null;
+    if (retryDelayMs > 0) await sleep(retryDelayMs * attempt);
+  }
+  return null;
 }
 
 function parseArgs(raw: string): Record<string, unknown> {
@@ -129,6 +173,8 @@ export async function runAgent(
   const fetchImpl = options.fetchImplementation ?? fetch;
   const maxSteps = options.maxSteps ?? MAX_STEPS;
   const callTimeout = options.callTimeoutMs ?? CALL_TIMEOUT_MS;
+  const maxLlmAttempts = options.maxLlmAttempts ?? MAX_LLM_ATTEMPTS;
+  const retryDelayMs = options.llmRetryDelayMs ?? LLM_RETRY_DELAY_MS;
 
   const systemNow = env.DEMO_NOW ? new Date(env.DEMO_NOW) : undefined;
 
@@ -138,7 +184,14 @@ export async function runAgent(
   ];
 
   for (let step = 0; step < maxSteps; step++) {
-    const reply = await callChat(messages, env.PLANNER_API_KEY, fetchImpl, callTimeout);
+    const reply = await callChat(
+      messages,
+      env.PLANNER_API_KEY,
+      fetchImpl,
+      callTimeout,
+      maxLlmAttempts,
+      retryDelayMs,
+    );
     if (!reply) {
       return composeErrorDoc(
         "LLM request failed",

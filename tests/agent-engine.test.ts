@@ -747,6 +747,84 @@ describe("agent engine — mocked tool sequences", () => {
 });
 
 describe("agent engine — out-of-scope and adversarial", () => {
+  it("retries a transient LLM failure (500) then succeeds", async () => {
+    const ds = createDs();
+    let call = 0;
+    const flaky = vi.fn(async () => {
+      call++;
+      if (call === 1) {
+        return new Response("upstream", { status: 500 });
+      }
+      return new Response(
+        JSON.stringify(
+          stubChoice("", [
+            {
+              name: "render",
+              args: {
+                title: "Total Outstanding",
+                blocks: [
+                  {
+                    kind: "metrics",
+                    items: [
+                      {
+                        label: "Total Owed",
+                        source: { agg: "sum", filter: { statuses: ["Pending", "Overdue"] } },
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          ]),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as unknown as typeof fetch;
+
+    const doc = await runAgent("how much are we owed", ds, {
+      env: mockEnv(),
+      fetchImplementation: flaky,
+      llmRetryDelayMs: 0,
+    });
+
+    expect(call).toBe(2); // first 500, retried, second OK
+    expect(doc.status).toBe("READY");
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics[0]!.value).toBe("$57,850");
+  });
+
+  it("gives a graceful error after exhausting retries", async () => {
+    const ds = createDs();
+    const alwaysFail = vi.fn(async () => new Response("nope", { status: 503 })) as unknown as typeof fetch;
+
+    const doc = await runAgent("how much are we owed", ds, {
+      env: mockEnv(),
+      fetchImplementation: alwaysFail,
+      maxLlmAttempts: 3,
+      llmRetryDelayMs: 0,
+    });
+
+    expect(alwaysFail).toHaveBeenCalledTimes(3);
+    expect(doc.status).toBe("ERROR");
+  });
+
+  it("does NOT retry a non-retryable 400 response", async () => {
+    const ds = createDs();
+    const badRequest = vi.fn(async () => new Response("bad", { status: 400 })) as unknown as typeof fetch;
+
+    const doc = await runAgent("how much are we owed", ds, {
+      env: mockEnv(),
+      fetchImplementation: badRequest,
+      maxLlmAttempts: 3,
+      llmRetryDelayMs: 0,
+    });
+
+    expect(badRequest).toHaveBeenCalledTimes(1); // 400 is not retried
+    expect(doc.status).toBe("ERROR");
+  });
+
   it("out_of_scope tool → server capability surface, no fabricated data", async () => {
     const ds = createDs();
     const fetchMock = mockFetch([
