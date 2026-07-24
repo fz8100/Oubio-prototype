@@ -54,6 +54,9 @@ export function useWorkspaceActions(options: UseWorkspaceActionsOptions) {
       clearCanvasReference(window.sessionStorage);
       await replaceDocument(document);
       notifyHistoryChanged();
+      // A delete mutates data — invalidate CRM caches so navigating to the CRM
+      // (cross-page, within the query staleTime) reflects the removal.
+      markOubioCachesDirty();
     } catch (error) {
       const message =
         error instanceof Error ? error.message : t("workspace.networkError");

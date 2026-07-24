@@ -210,6 +210,9 @@ export default function WorkspacePage() {
           notifyInvoiceUpdated(successBlock.entityId);
         }
         notifyHistoryChanged();
+        // A form create mutates data — invalidate CRM caches so navigating to
+        // the CRM (cross-page, within the query staleTime) shows the new record.
+        markOubioCachesDirty();
       } catch (error) {
         const message =
           error instanceof Error ? error.message : t("workspace.networkError");

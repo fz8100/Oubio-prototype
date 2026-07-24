@@ -4,6 +4,7 @@ import React from "react";
 import { Card } from "@/components/ui/Card";
 import { Typography } from "@/components/ui/Typography";
 import type { CanvasBlock } from "@/lib/canvas/blocks";
+import { Markdown } from "./Markdown";
 
 interface Props {
   block: Extract<CanvasBlock, { type: "text" }>;
@@ -27,7 +28,9 @@ export function TextSurface({ block }: Props) {
           {block.title}
         </Typography>
       )}
-      <Typography variant="body">{block.body}</Typography>
+      <div className="text-sm leading-relaxed text-text-secondary">
+        <Markdown text={block.body} />
+      </div>
     </Card>
   );
 }

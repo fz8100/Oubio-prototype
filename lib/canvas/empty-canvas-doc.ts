@@ -31,20 +31,19 @@ export const EMPTY_CANVAS_DOC: CanvasDocument = {
           label: t("workspace.taskCreate"),
           description: t("workspace.taskCreateDesc"),
           icon: "form",
-          command:
-            "Create an invoice for Northstar Labs for $8,500 due August 15 for onboarding support.",
+          command: "Create a new invoice",
         },
         {
           label: t("workspace.taskUpdate"),
           description: t("workspace.taskUpdateDesc"),
           icon: "action",
-          command: "Mark invoice INV-2026-1047 as paid.",
+          command: "Mark an invoice as paid",
         },
         {
           label: t("workspace.taskDelete"),
           description: t("workspace.taskDeleteDesc"),
           icon: "action",
-          command: "Delete invoice INV-2026-1052.",
+          command: "Delete an invoice",
         },
       ],
     },
