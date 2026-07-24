@@ -162,6 +162,19 @@ const READ_TOOL_SCHEMAS = [
       parameters: { type: "object", properties: {}, additionalProperties: false },
     },
   },
+  {
+    type: "function" as const,
+    function: {
+      name: "out_of_scope" as const,
+      description:
+        "Terminal action. Call this when the request is NOT about this workspace's " +
+        "invoices, accounts, or CRM data — e.g. general business/marketing/coding " +
+        "advice, world knowledge, or small talk unrelated to the data. Do NOT answer " +
+        "with workspace data or invent any numbers; the server shows the user what " +
+        "Oubio can actually do.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
 ];
 
 export const AGENT_TOOL_SCHEMAS = [

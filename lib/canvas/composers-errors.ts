@@ -182,6 +182,15 @@ export function composeStaleSessionSurface(): CanvasDocument {
   );
 }
 
+const CAPABILITY_TASKS = [
+  { label: "Show overdue invoices", description: "List all overdue invoices", icon: "table" as const, command: "Show overdue invoices" },
+  { label: "Invoices for an account", description: "Filter invoices by customer", icon: "table" as const, command: "Invoices for Acme Robotics" },
+  { label: "Cross-entity filtering", description: "Combine account and invoice filters", icon: "chart" as const, command: "Overdue invoices for at-risk accounts" },
+  { label: "Update an invoice", description: "Change status, amount, or due date", icon: "action" as const, command: "Mark INV-2026-1047 as paid" },
+  { label: "Compare statuses", description: "Compare paid vs overdue this month", icon: "chart" as const, command: "Compare paid and overdue" },
+  { label: "View invoice details", description: "See full details for an invoice", icon: "form" as const, command: "Show INV-2026-1043 details" },
+];
+
 /** Capabilities / onboarding surface for help and greeting prompts. */
 export function composeCapabilitiesSurface(): CanvasDocument {
   return {
@@ -197,14 +206,33 @@ export function composeCapabilitiesSurface(): CanvasDocument {
         id: "capabilities-block",
         title: "Oubio capabilities",
         description: "Try any of these example tasks to get started.",
-        tasks: [
-          { label: "Show overdue invoices", description: "List all overdue invoices", icon: "table", command: "Show overdue invoices" },
-          { label: "Invoices for an account", description: "Filter invoices by customer", icon: "table", command: "Invoices for Acme Robotics" },
-          { label: "Cross-entity filtering", description: "Combine account and invoice filters", icon: "chart", command: "Overdue invoices for at-risk accounts" },
-          { label: "Update an invoice", description: "Change status, amount, or due date", icon: "action", command: "Mark INV-2026-1047 as paid" },
-          { label: "Compare statuses", description: "Compare paid vs overdue this month", icon: "chart", command: "Compare paid and overdue" },
-          { label: "View invoice details", description: "See full details for an invoice", icon: "form", command: "Show INV-2026-1043 details" },
-        ],
+        tasks: CAPABILITY_TASKS,
+      },
+    ],
+  };
+}
+
+/**
+ * Out-of-scope surface: the request is not about this workspace's invoices or
+ * accounts. Tells the user directly and lists what Oubio can actually do,
+ * instead of fabricating an answer.
+ */
+export function composeOutOfScopeSurface(request: string): CanvasDocument {
+  return {
+    id: nextId("out-of-scope"),
+    requestLabel: request,
+    title: "That's outside what I can help with",
+    subtitle:
+      "I'm Oubio's analyst for your invoices and accounts — I can't help with that request. Here's what I can do:",
+    status: "READY",
+    generatedAt: generatedAt(),
+    blocks: [
+      {
+        type: "empty_state",
+        id: "out-of-scope-block",
+        title: "What Oubio can do",
+        description: "I work with the invoices and accounts in this workspace. Try one of these:",
+        tasks: CAPABILITY_TASKS,
       },
     ],
   };

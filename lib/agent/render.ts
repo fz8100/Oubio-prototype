@@ -8,18 +8,14 @@ import { formatCentsCompact } from "@/lib/money";
 import { generatedAt, nextId } from "@/lib/canvas/composers-shared";
 import { canvasDocumentSchema } from "@/lib/canvas/schema";
 import { executeReadTool } from "@/lib/agent/tools";
+import { resolveMetricValue } from "@/lib/agent/render-metrics";
 import {
-  getInvoiceField,
-  getAccountField,
-  invoiceFieldLabel,
-  accountFieldLabel,
   metricIcon,
   inferGroupBy,
   sanitizeTableColumns,
   isMetricSourceResolvable,
 } from "@/lib/agent/render-helpers";
 import type {
-  MetricItem,
   RenderBlock,
   RenderTableBlock,
   RenderChartBlock,
@@ -34,36 +30,6 @@ export type {
   AnyRenderBlock,
   RenderSpec,
 } from "@/lib/agent/render-types";
-
-async function resolveMetricValue(
-  ds: DataSource,
-  source: MetricItem["source"],
-): Promise<{ value: number; label: string; isCount: boolean }> {
-  if ("invoiceNumber" in source) {
-    const all = await listInvoices(ds, {});
-    const inv = all.find(
-      (i) => i.invoiceNumber.toLowerCase() === source.invoiceNumber.toLowerCase(),
-    );
-    const value = inv ? getInvoiceField(inv, source.field) : 0;
-    return { value, label: invoiceFieldLabel(source.field), isCount: false };
-  }
-  if ("accountName" in source) {
-    const all = await listAccounts(ds, {});
-    const acc = all.find(
-      (a) => a.name.toLowerCase() === source.accountName.toLowerCase(),
-    );
-    const value = acc ? getAccountField(acc, source.field) : 0;
-    const isCount = source.field === "openInvoiceCount";
-    return { value, label: accountFieldLabel(source.field), isCount };
-  }
-  const result = await executeReadTool(
-    "aggregate_invoices",
-    { metric: source.agg, field: source.field ?? "amountCents", filter: source.filter ?? {} },
-    ds,
-  );
-  const isCount = source.agg === "count";
-  return { value: result.aggregate?.value ?? 0, label: source.field ?? "amountCents", isCount };
-}
 
 async function buildMetricGridBlock(
   ds: DataSource,

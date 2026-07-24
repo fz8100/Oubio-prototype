@@ -747,6 +747,31 @@ describe("agent engine — mocked tool sequences", () => {
 });
 
 describe("agent engine — out-of-scope and adversarial", () => {
+  it("out_of_scope tool → server capability surface, no fabricated data", async () => {
+    const ds = createDs();
+    const fetchMock = mockFetch([
+      stubChoice("", [{ name: "out_of_scope", args: {} }]),
+    ]);
+
+    const doc = await runAgent(
+      "I built a SaaS, how do I get paying users?",
+      ds,
+      { env: mockEnv(), fetchImplementation: fetchMock },
+    );
+
+    expect(doc.status).toBe("READY");
+    // A server-authored capability surface, not model-invented data.
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("empty_state");
+    if (block.type !== "empty_state") throw new Error("unreachable");
+    expect(block.tasks.length).toBeGreaterThan(0);
+    // No metric/table/chart blocks — nothing was fabricated from the data source.
+    const hasData = doc.blocks.some(
+      (b) => b.type === "metric_grid" || b.type === "data_table" || b.type === "chart",
+    );
+    expect(hasData).toBe(false);
+  });
+
   it("returns graceful surface for completely out-of-scope prompts", async () => {
     const ds = createDs();
     const fetchMock = mockFetch([

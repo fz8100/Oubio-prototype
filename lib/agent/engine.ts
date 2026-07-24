@@ -7,6 +7,7 @@ import { buildSystemPrompt } from "@/lib/agent/prompt";
 import { ALL_AGENT_TOOL_SCHEMAS, executeReadTool } from "@/lib/agent/tools";
 import { isWriteTool, executeWriteTool } from "@/lib/agent/writes";
 import { buildVerifiedDocument, type RenderSpec } from "@/lib/agent/render";
+import { composeOutOfScopeSurface } from "@/lib/canvas/composers";
 
 const MAX_STEPS = 8;
 const CALL_TIMEOUT_MS = 15_000;
@@ -207,6 +208,10 @@ export async function runAgent(
       if (!call.function?.name) continue;
       const name = call.function.name;
       const args = parseArgs(call.function.arguments ?? "{}");
+
+      if (name === "out_of_scope") {
+        return composeOutOfScopeSurface(request);
+      }
 
       if (name === "render") {
         const spec = args as unknown as RenderSpec;

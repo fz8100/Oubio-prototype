@@ -57,9 +57,12 @@ export const RENDER_TOOL_SCHEMA = {
                     label: { type: "string", description: "Display label for the metric." },
                     source: {
                       type: "object",
+                      description:
+                        "One of: invoice aggregate {agg,field?,filter?}; single {invoiceNumber,field} or {accountName,field}; " +
+                        "or ACCOUNT aggregate {accountAgg,field?,status?} for account counts / total MRR.",
                       properties: {
-                        agg: { type: "string", enum: ["count", "sum", "avg", "min", "max"], description: "Aggregate function." },
-                        field: { type: "string", description: "Field to aggregate (default: amountCents)." },
+                        agg: { type: "string", enum: ["count", "sum", "avg", "min", "max"], description: "Invoice aggregate function." },
+                        field: { type: "string", description: "Field to aggregate (invoice: amountCents; account: mrrCents/openInvoiceAmountCents/openInvoiceCount)." },
                         filter: {
                           type: "object",
                           properties: {
@@ -73,6 +76,16 @@ export const RENDER_TOOL_SCHEMA = {
                         },
                         invoiceNumber: { type: "string", description: "Specific invoice to read a field from." },
                         accountName: { type: "string", description: "Specific account to read a field from." },
+                        accountAgg: {
+                          type: "string",
+                          enum: ["count", "sum"],
+                          description: "Aggregate over ACCOUNTS: 'count' of accounts or 'sum' of a field. Use for '# active accounts', '# leads', 'total MRR'.",
+                        },
+                        status: {
+                          type: "string",
+                          enum: ["Active", "At Risk", "Lead", "Churned"],
+                          description: "For accountAgg: only count/sum accounts with this status.",
+                        },
                       },
                     },
                   },

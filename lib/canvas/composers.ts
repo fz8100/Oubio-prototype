@@ -47,6 +47,7 @@ export {
   composeBatchUpdateNotSupportedSurface,
   composeNothingToUndoSurface,
   composeCapabilitiesSurface,
+  composeOutOfScopeSurface,
 } from "./composers-errors";
 
 const UNSUPPORTED_EXAMPLES: string[] = [

@@ -809,6 +809,53 @@ describe("agent render — live-model robustness (D1 columns, D2 metrics)", () =
     expect(block.metrics[0]!.value).toBe("$10,800");
   });
 
+  it("accountAgg count is server-computed by account status (not invoices)", async () => {
+    const ds = createDs();
+    const spec: RenderSpec = {
+      title: "Accounts",
+      blocks: [
+        {
+          kind: "metrics",
+          items: [
+            { label: "Active Accounts", source: { accountAgg: "count", status: "Active" } },
+            { label: "Total Accounts", source: { accountAgg: "count" } },
+            { label: "Leads", source: { accountAgg: "count", status: "Lead" } },
+          ],
+        },
+      ],
+    };
+    const doc = await buildVerifiedDocument(ds, "test", spec);
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    // 8 accounts total: 5 Active, 2 Lead, 1 At Risk — NOT the 13/14 invoice counts.
+    expect(block.metrics[0]!.value).toBe("5");
+    expect(block.metrics[1]!.value).toBe("8");
+    expect(block.metrics[2]!.value).toBe("2");
+  });
+
+  it("accountAgg sum of MRR is server-computed and currency-formatted", async () => {
+    const ds = createDs();
+    const spec: RenderSpec = {
+      title: "MRR",
+      blocks: [
+        {
+          kind: "metrics",
+          items: [
+            { label: "Total MRR", source: { accountAgg: "sum", field: "mrrCents" } },
+            { label: "Active MRR", source: { accountAgg: "sum", field: "mrrCents", status: "Active" } },
+          ],
+        },
+      ],
+    };
+    const doc = await buildVerifiedDocument(ds, "test", spec);
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    expect(block.metrics[0]!.value).toBe("$62,500");
+    expect(block.metrics[1]!.value).toBe("$43,100");
+  });
+
   it("metrics block with only non-numeric items is omitted, doc stays valid", async () => {
     const ds = createDs();
     const spec: RenderSpec = {

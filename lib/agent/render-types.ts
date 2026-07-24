@@ -6,10 +6,20 @@ export interface MetricSpec {
   filter?: InvoiceFilterArgs;
 }
 
+export type AccountStatus = "Active" | "At Risk" | "Lead" | "Churned";
+
+/** Server-verified aggregate over ACCOUNTS (not invoices). */
+export interface AccountAggSpec {
+  accountAgg: "count" | "sum";
+  field?: "mrrCents" | "openInvoiceAmountCents" | "openInvoiceCount";
+  status?: AccountStatus;
+}
+
 export interface MetricItem {
   label: string;
   source:
     | MetricSpec
+    | AccountAggSpec
     | { invoiceNumber: string; field: string }
     | { accountName: string; field: string };
 }

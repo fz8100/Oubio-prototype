@@ -169,6 +169,15 @@ export function sanitizeTableColumns(
 // instead. `count` aggregates are always resolvable.
 
 export function isMetricSourceResolvable(source: MetricItem["source"]): boolean {
+  if ("accountAgg" in source) {
+    if (source.accountAgg === "count") return true;
+    const field = source.field ?? "mrrCents";
+    return (
+      field === "mrrCents" ||
+      field === "openInvoiceAmountCents" ||
+      field === "openInvoiceCount"
+    );
+  }
   if ("invoiceNumber" in source) {
     return source.field === "amountCents";
   }
