@@ -809,6 +809,33 @@ describe("agent render — live-model robustness (D1 columns, D2 metrics)", () =
     expect(block.metrics[0]!.value).toBe("$10,800");
   });
 
+  it("metric_grid columns=1 (single metric) is clamped to a valid value", async () => {
+    const ds = createDs();
+    const spec = {
+      title: "Total Outstanding",
+      blocks: [
+        {
+          kind: "metrics",
+          columns: 1,
+          items: [
+            {
+              label: "Total Owed",
+              source: { agg: "sum", field: "amountCents", filter: { statuses: ["Pending", "Overdue"] } },
+            },
+          ],
+        } as unknown as RenderSpec["blocks"][number],
+      ],
+    } as RenderSpec;
+    const doc = await buildVerifiedDocument(ds, "test", spec);
+    expect(doc.status).toBe("READY");
+    const block = doc.blocks[0]!;
+    expect(block.type).toBe("metric_grid");
+    if (block.type !== "metric_grid") throw new Error("unreachable");
+    // Clamped from the invalid 1 to a schema-valid column count.
+    expect([2, 3, 4]).toContain(block.columns);
+    expect(block.metrics[0]!.value).toBe("$57,850");
+  });
+
   it("accountAgg count is server-computed by account status (not invoices)", async () => {
     const ds = createDs();
     const spec: RenderSpec = {

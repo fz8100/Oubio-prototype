@@ -49,10 +49,14 @@ async function buildMetricGridBlock(
       return { label: item.label, value: resolved.value, isCount: resolved.isCount };
     }),
   );
+  // The schema only allows 2/3/4 columns; the model often sends 1 for a single
+  // metric. Clamp any invalid value to 2 so a valid document is always produced.
+  const columns =
+    block.columns === 3 || block.columns === 4 ? block.columns : 2;
   return {
     type: "metric_grid",
     id: nextId("agent-metrics"),
-    columns: block.columns ?? 2,
+    columns,
     metrics: values.map((v) => ({
       label: v.label,
       value: v.isCount ? String(v.value) : formatCentsCompact(v.value),
