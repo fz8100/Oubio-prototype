@@ -1,0 +1,49 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.js
+.yarn/install-state.gz
+
+# Build output
+/.next/
+/out/
+/dist/
+/build
+
+# Testing
+/coverage
+/playwright-report
+/test-results
+
+# Environment and secrets
+.env*
+!.env.example
+
+# Local databases
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Local tool settings
+.claude/settings.local.json
+.codex/
+
+# Logs and operating-system files
+*.log
+.tmp-*.log
+.DS_Store
+Thumbs.db
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Misc
+*.pem
+.vercel
